@@ -25,6 +25,10 @@ describe('initialLook', () => {
   it('bez trasy gradient, bo mapy nie ma z czego zrobić', () => {
     expect(initialLook({ ...run, map: { ...run.map, summary_polyline: '' } })).toBe('gradient');
   });
+  it('bieg na bieżni bez trasy: zdjęcie bieżni zamiast gradientu', () => {
+    const treadmill = mockActivities().find((a) => a.trainer)!;
+    expect(initialLook(treadmill)).toBe('gym');
+  });
   it('mapa Light przy jasnym motywie systemu, inaczej Dark', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('light') }));
     expect(initialLook(run)).toBe('light');

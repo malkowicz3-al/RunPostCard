@@ -60,6 +60,15 @@ export function bibStyle(a: Pick<Activity, 'workout_type' | 'sport_type' | 'dist
   return { kind, trail, tier: t?.[0] ?? 'race', tag: t ? `RACE · ${t[3]}` : a.distance > ULTRA_M ? 'RACE · ULTRA' : 'RACE' };
 }
 
+// Ikona bieżni mechanicznej, dla biegów bez GPS (zamiast mapy trasy).
+export function TreadmillIcon() {
+  return (
+    <svg className="treadmill-icon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 17.5h19M4 14.5h15l1.5 3M17 14.5V5.5M17 5.5h3M15.5 3h3.5" />
+    </svg>
+  );
+}
+
 function Skeleton() {
   return (
     <div className="loading" role="status">
@@ -165,7 +174,13 @@ function Runs({
                   <span className="bib-tag">{b.tag}</span>
                 </span>
                 <span className="run-thumb">
-                  <RouteThumb polyline={a.map.summary_polyline} height={75} />
+                  {a.map.summary_polyline ? (
+                    <RouteThumb polyline={a.map.summary_polyline} height={75} />
+                  ) : (
+                    <span className="route-thumb no-route" role="img" aria-label={a.trainer ? 'Treadmill run' : 'No route'}>
+                      {a.trainer && <TreadmillIcon />}
+                    </span>
+                  )}
                   {a.id === s.longestId && <span className="run-badge">Longest</span>}
                   {b.kind === 'race' && <span className="bib-sticker">Race day</span>}
                   {selection && (

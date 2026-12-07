@@ -3,12 +3,14 @@ import { THEMES, type ThemeId } from '../postcard/themes';
 import { NEON_ACCENTS } from '../postcard/themes/neon';
 import { GENRES, GENRE_IDS, type GenreId } from '../world/genres';
 import { gradientCss } from '../postcard/Background';
+import { GYM_PHOTOS } from '../postcard/gym';
 import { RouteThumb } from './RouteThumb';
 import { Select } from './Select';
 
-export type Look = 'gradient' | 'transparent' | 'photo' | 'world' | ThemeId;
+export type Look = 'gradient' | 'transparent' | 'photo' | 'gym' | 'world' | ThemeId;
 // 'gradient' = tło awaryjne (bez trasy albo po błędzie mapy), na liście tylko wtedy.
-type Background = 'gradient' | 'transparent' | 'photo' | 'map' | 'world';
+type Background = 'gradient' | 'transparent' | 'photo' | 'gym' | 'map' | 'world';
+const GYM_OPTIONS = GYM_PHOTOS.map((_, i) => ({ id: String(i), label: `Gym ${i + 1}` }));
 
 const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 const THEME_OPTIONS = THEME_IDS.map((id) => ({ id, label: THEMES[id].label }));
@@ -30,11 +32,15 @@ export function LookPicker({
   worldVariant,
   onWorldVariant,
   onNewWorld,
+  gymIndex,
+  onGymIndex,
 }: {
   polyline: string;
   hasRoute: boolean;
   look: Look;
   onLook: (look: Look) => void;
+  gymIndex: number;
+  onGymIndex: (index: number) => void; // które zdjęcie bieżni (0–4)
   accent: string;
   onAccent: (accent: string) => void;
   onPhotoFile: (file: File) => void;
@@ -74,6 +80,7 @@ export function LookPicker({
     ...(!hasRoute || look === 'gradient' ? [{ id: 'gradient' as const, label: 'Plain' }] : []),
     { id: 'transparent', label: 'Transparent' },
     { id: 'photo', label: photoBusy ? 'Loading…' : 'Photo' },
+    { id: 'gym', label: 'Gym' },
     // Bez trasy nie ma projekcji, więc nie ma też mapy.
     ...(hasRoute ? [{ id: 'map' as const, label: 'Map' }, { id: 'world' as const, label: 'World' }] : []),
   ];
@@ -81,6 +88,7 @@ export function LookPicker({
   const backgroundPreview = (id: Background) => {
     if (id === 'map') return themeThumb(lastTheme.current);
     if (id === 'world') return worldThumb(worldGenre);
+    if (id === 'gym') return <span className="look-preview look-photo" style={{ backgroundImage: `url(${GYM_PHOTOS[gymIndex]})` }} />;
     if (id === 'photo')
       return photoHref ? (
         <span className="look-preview look-photo" style={{ backgroundImage: `url(${photoHref})` }} />
@@ -139,6 +147,19 @@ export function LookPicker({
           }}
         />
       </section>
+      {look === 'gym' && (
+        <section className="panel-section">
+          <h3 className="panel-heading">Gym photo</h3>
+          <Select
+            label="Gym photo"
+            className="look-select"
+            value={String(gymIndex)}
+            options={GYM_OPTIONS}
+            onChange={(id) => onGymIndex(Number(id))}
+            preview={(id) => <span className="look-preview look-photo" style={{ backgroundImage: `url(${GYM_PHOTOS[Number(id)]})` }} />}
+          />
+        </section>
+      )}
       {look === 'world' && (
         <section className="panel-section">
           <h3 className="panel-heading">World</h3>

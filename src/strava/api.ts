@@ -15,7 +15,8 @@ export type Activity = {
   max_speed?: number; // m/s
   average_cadence?: number; // kroki na minutę jednej nogi
   start_date_local: string;
-  map: { summary_polyline: string };
+  map: { summary_polyline: string }; // puste dla biegów bez GPS (np. bieżnia)
+  trainer?: boolean; // true = bieg na urządzeniu stacjonarnym (bieżnia)
 };
 
 // Strumienie jednego biegu; wszystkie tablice mają tę samą długość co latlng.
@@ -103,7 +104,7 @@ export async function fetchStreams(id: number): Promise<RunStreams | null> {
 export async function fetchRuns(page = 1, perPage = 50): Promise<{ runs: Activity[]; done: boolean }> {
   const activities = (await getActivities(perPage, page)) as Activity[];
   return {
-    runs: activities.filter((a) => a.map.summary_polyline && RUN_TYPES.has(a.sport_type)),
+    runs: activities.filter((a) => RUN_TYPES.has(a.sport_type)),
     done: activities.length < perPage,
   };
 }

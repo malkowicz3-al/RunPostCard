@@ -952,6 +952,19 @@ button.text-button {
   aspect-ratio: 1;
 }
 
+/* Bieg bez GPS: zamiast mapy ikona bieżni (lub pusta ramka). Wysokość jak mapa na liście (4:3). */
+.route-thumb.no-route {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  color: var(--muted, #8a8a90);
+}
+.treadmill-icon {
+  width: 40%;
+  height: auto;
+  max-height: 80%;
+}
+
 @font-face {
   font-family: 'Anton';
   src: url('/fonts/Anton-Regular.ttf') format('truetype');

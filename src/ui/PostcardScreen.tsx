@@ -15,6 +15,7 @@ import { Postcard } from '../postcard/Postcard';
 import type { TextStyle } from '../postcard/SlotNumber';
 import { ROUTE_BOX } from '../postcard/Route';
 import { gradientCss } from '../postcard/Background';
+import { GYM_PHOTOS, randomGymIndex } from '../postcard/gym';
 import { colorScale, type RouteColor } from '../postcard/routeColor';
 import { CAMERA_CENTER, DEFAULT_CAMERA, cameraDelta, clampCamera, keepCamera, twistDegrees, type Camera } from '../lib/camera';
 import { backdropArea, nextBackdropArea, type LoadedArea } from '../lib/backdrop';
@@ -100,9 +101,9 @@ function previewColors(
   return { color: '#ffffff', bg: { background: gradientCss() } };
 }
 
-// Domyślne tło: mapa Dark albo Light wg motywu systemu; bez trasy nie ma mapy, więc gradient.
+// Domyślne tło: mapa Dark albo Light wg motywu systemu. Bez trasy nie ma mapy: bieżnia dostaje zdjęcie bieżni, reszta gradient.
 export function initialLook(activity: Activity): Look {
-  if (!fitRoute(activity.map.summary_polyline, ROUTE_BOX)) return 'gradient';
+  if (!fitRoute(activity.map.summary_polyline, ROUTE_BOX)) return activity.trainer ? 'gym' : 'gradient';
   return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
@@ -146,6 +147,7 @@ export function PostcardScreen({
 }) {
   const previewRef = useRef<HTMLDivElement>(null);
   const [look, setLook] = useState<Look>(() => initialLook(activity));
+  const [gymIndex, setGymIndex] = useState(randomGymIndex);
   const [font, setFont] = useState<FontId>(() => (look in THEMES ? THEMES[look as ThemeId].font : DEFAULT_FONT));
   // Stary CSS zostaje, dopóki nowy się nie wczyta; id mówi, dla którego fontu jest.
   const [fontCss, setFontCss] = useState<{ id: FontId; css?: string }>();
@@ -462,7 +464,10 @@ export function PostcardScreen({
   };
   const scale = FONTS[font].scale;
   // Bez wczytanej mapy pocztówka ma gradient, więc podgląd też.
-  const preview = previewColors(mapMissing ? 'gradient' : look, accent, photo, genre);
+  // Tło bieżni to zwykłe zdjęcie w tym samym torze co Photo (Dim), bez edycji i wycinania osoby.
+  const gymPhoto = GYM_PHOTOS[gymIndex];
+  const bgPhoto = look === 'gym' ? gymPhoto : photo;
+  const preview = previewColors(mapMissing ? 'gradient' : look === 'gym' ? 'photo' : look, accent, bgPhoto, genre);
 
   // Przy błędzie mapy wracamy do gradientu.
   useEffect(() => {
@@ -478,12 +483,12 @@ export function PostcardScreen({
   // Te same właściwości dla podglądu i klatek animacji; stały obiekt, żeby podgląd nie przerysowywał się przy postępie eksportu.
   const person = look === 'photo' ? (cutout.person ?? undefined) : undefined;
   // Stały obiekt: podgląd z obrazu mapy (useBaseSnapshot) porównuje właściwości po referencji.
-  const photoProp = useMemo(() => (photo ? { href: photo, dim: dim / 100 } : undefined), [photo, dim]);
+  const photoProp = useMemo(() => (bgPhoto ? { href: bgPhoto, dim: dim / 100 } : undefined), [bgPhoto, dim]);
   const postcardProps = useMemo((): ComponentProps<typeof Postcard> => ({
     activity,
     fontCss: fontCss?.css,
     font,
-    background: hasMap && !mapMissing ? 'map' : look === 'photo' && photo ? 'photo' : look === 'transparent' ? 'transparent' : 'gradient',
+    background: hasMap && !mapMissing ? 'map' : (look === 'photo' && photo) || (look === 'gym' && bgPhoto) ? 'photo' : look === 'transparent' ? 'transparent' : 'gradient',
     map: isWorld ? worldMap : map.layers,
     photo: photoProp,
     theme: isWorld ? worldTheme : isMap ? (look as ThemeId) : undefined,
@@ -502,7 +507,7 @@ export function PostcardScreen({
     person,
     glow: isWorld ? 0 : glow,
     mapDim: isWorld ? 0 : mapDim,
-  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, photo, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, items, showRoute, routeColor, person]);
+  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, items, showRoute, routeColor, person]);
   const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} />;
 
   const currentSvg = () => previewRef.current?.querySelector('svg') ?? null;
@@ -655,6 +660,8 @@ export function PostcardScreen({
               onAccent={setAccent}
               onPhotoFile={choosePhoto}
               photoHref={photo}
+              gymIndex={gymIndex}
+              onGymIndex={setGymIndex}
               photoBusy={photoBusy}
               worldGenre={worldGenre}
               onWorldGenre={chooseWorldGenre}

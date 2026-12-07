@@ -28,9 +28,9 @@ describe('encodePolyline', () => {
 
   it('mock daje biegi z trasą, którą da się zdekodować', () => {
     const runs = mockActivities();
-    expect(runs).toHaveLength(40);
-    expect(new Set(runs.map((r) => r.id)).size).toBe(40);
-    for (const run of runs) {
+    expect(runs).toHaveLength(41);
+    expect(new Set(runs.map((r) => r.id)).size).toBe(41);
+    for (const run of runs.filter((r) => r.map.summary_polyline)) {
       expect(decodePolyline(run.map.summary_polyline).length).toBeGreaterThan(10);
     }
   });
@@ -40,7 +40,7 @@ describe('mockStreams', () => {
   const runs = mockActivities();
 
   it('deterministyczne, równe długości, dystans rosnący do activity.distance', () => {
-    for (const run of runs) {
+    for (const run of runs.filter((r) => r.map.summary_polyline)) {
       const s = mockStreams(run);
       expect(mockStreams(run)).toEqual(s);
       const n = s.latlng.length;
@@ -57,7 +57,7 @@ describe('mockStreams', () => {
   });
 
   it('nowe pola są w mocku; bieg bez tętna nie ma też max tętna ani kadencji', () => {
-    for (const run of runs) {
+    for (const run of runs.filter((r) => r.map.summary_polyline)) {
       expect(run.elapsed_time).toBeGreaterThan(run.moving_time);
       expect(run.total_elevation_gain).toBeGreaterThan(0);
       expect(run.max_speed!).toBeGreaterThan(run.average_speed!);

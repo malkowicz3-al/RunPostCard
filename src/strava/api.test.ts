@@ -101,10 +101,10 @@ describe('fetchStreams', () => {
 describe('fetchRuns', () => {
   const run = (id: number, sport_type: string, poly = 'abc') => ({ id, sport_type, map: { summary_polyline: poly } });
 
-  it('ok: tylko biegi z trasą', async () => {
+  it('ok: biegi z trasą i bez trasy (bieżnia), bez innych sportów', async () => {
     respond(200, [run(1, 'Run'), run(2, 'Ride'), run(3, 'TrailRun', ''), run(4, 'VirtualRun')]);
     const { runs, done } = await fetchRuns();
-    expect(runs.map((r) => r.id)).toEqual([1, 4]);
+    expect(runs.map((r) => r.id)).toEqual([1, 3, 4]);
     expect(done).toBe(true);
     expect(fetchMock.mock.calls[0][0]).toBe('https://www.strava.com/api/v3/athlete/activities?per_page=50');
   });

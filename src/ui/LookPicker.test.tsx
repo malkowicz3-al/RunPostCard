@@ -20,6 +20,8 @@ const picker = (look: Look, genre: GenreId = 'scifi') =>
       worldVariant="violet"
       onWorldVariant={noop}
       onNewWorld={noop}
+      gymIndex={0}
+      onGymIndex={noop}
     />,
   );
 

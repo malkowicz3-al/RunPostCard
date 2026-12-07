@@ -58,6 +58,8 @@ const RUNS: {
   center?: [number, number];
   type?: number; // workout_type: 1 zawody, 2 długi, 3 trening jakościowy
   sport?: string;
+  trainer?: boolean; // bieżnia: bez GPS
+  noRoute?: boolean;
 }[] = [
   { name: 'Morning loop', shape: 'loop', km: 5.0, minutes: 27, hr: 152, elev: 32, cad: 86, date: '2026-11-10T07:12:00Z', type: 1 },
   { name: 'Intervals at the park', shape: 'zigzag', km: 8.2, minutes: 40, hr: 168, elev: 18, cad: 89, date: '2026-11-12T17:30:00Z', type: 3 },
@@ -89,8 +91,13 @@ const EXTRA: typeof RUNS = Array.from({ length: 33 }, (_, i) => {
   };
 });
 
+// Bieg na bieżni bez GPS (osobno, żeby nie przesuwać indeksów innych biegów w testach).
+const TREADMILL: typeof RUNS = [
+  { name: 'Treadmill 10k', shape: 'loop', km: 10.0, minutes: 52, hr: 149, elev: 0, cad: 88, date: '2026-12-06T18:20:00Z', trainer: true, noRoute: true },
+];
+
 export function mockActivities(): Activity[] {
-  return [...RUNS, ...EXTRA].map((r, i) => {
+  return [...RUNS, ...EXTRA, ...TREADMILL].map((r, i) => {
     const speed = (r.km * 1000) / (r.minutes * 60);
     return {
       id: 1000000001 + i,
@@ -107,7 +114,8 @@ export function mockActivities(): Activity[] {
       max_speed: speed * 1.3,
       average_cadence: r.cad,
       start_date_local: r.date,
-      map: { summary_polyline: route(r.shape, r.center) },
+      trainer: r.trainer,
+      map: { summary_polyline: r.noRoute ? '' : route(r.shape, r.center) },
     };
   });
 }
