@@ -30,10 +30,9 @@ function Dialog({ slot, activity, font, scale, color, bg, streams, onPick, onClo
   const titleId = useId();
   const current = slot.slot;
   const box = slot.box;
-  // Wykresy tylko te, na które są strumienie; pole bez box dostaje box przy wyborze wykresu (resolveLayout).
-  const charts: SlotPick[] = streams
-    ? CHART_FORMS.filter((f) => CHARTS[f].has(streams)).map((form) => ({ data: CHARTS[form].data, form }))
-    : [];
+  // Wykresy tylko w slotach z box i tylko te, na które są strumienie.
+  const charts: SlotPick[] =
+    box && streams ? CHART_FORMS.filter((f) => CHARTS[f].has(streams)).map((form) => ({ data: CHARTS[form].data, form })) : [];
   const options = [...NUMBERS, ...charts];
   const isCurrent = (o: SlotPick) => o.data === current.data && o.form === current.form;
   const [active, setActive] = useState(() => Math.max(0, options.findIndex(isCurrent)));

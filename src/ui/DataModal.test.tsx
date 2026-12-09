@@ -20,7 +20,7 @@ describe('DataModal', () => {
     expect(selected).toEqual([`Moving time: ${DATA.time.value(run)}`]);
   });
 
-  it('grupa Charts tylko przy strumieniach (także w polu bez box); bieżący wykres zaznaczony', () => {
+  it('grupa Charts tylko dla slotu z box i ze strumieniami; bieżący wykres zaznaczony', () => {
     const streams = mockStreams(run);
     const render = (slot = resolveLayout('poster')[1], s: typeof streams | null = streams) =>
       renderToStaticMarkup(
@@ -34,7 +34,7 @@ describe('DataModal', () => {
     expect([...html.matchAll(/aria-selected="true" aria-label="([^"]+)"/g)].map(([, l]) => l)).toEqual(['Elevation profile']);
     expect(html).toContain('viewBox="60 1530 960 270"');
     expect(render(resolveLayout('poster')[1], null)).not.toContain('aria-label="Charts"');
-    expect(render(resolveLayout('classic')[1])).toContain('aria-label="Charts"');
+    expect(render(resolveLayout('classic')[1])).not.toContain('aria-label="Charts"');
   });
 
   it('bez slotu nic nie renderuje', () => {

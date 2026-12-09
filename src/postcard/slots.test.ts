@@ -51,15 +51,11 @@ describe('swapSlot', () => {
     expect(map).toEqual(nums({ main: 'time', a: 'distance', b: 'pace', c: 'heartrate', d: 'date' }));
   });
 
-  it('te same dane albo nieznany slot: bez zmian', () => {
+  it('te same dane, nieznany slot albo wykres do slotu bez box: bez zmian', () => {
     const same = nums({ main: 'distance', a: 'time', b: 'pace', c: 'heartrate', d: 'date' });
     expect(swapSlot(items, 'a', num('time'))).toEqual(same);
     expect(swapSlot(items, 'zzz', num('cadence'))).toEqual(same);
-  });
-
-  it('wykres można wybrać także w polu liczbowym (bez box)', () => {
-    expect(swapSlot(items, 'a', { data: 'elevation', form: 'area' }).a).toEqual({ data: 'elevation', form: 'area' });
-    expect(resolveLayout('classic', swapSlot(items, 'a', { data: 'elevation', form: 'area' }))[1].box).toBeDefined();
+    expect(swapSlot(items, 'a', { data: 'elevation', form: 'area' })).toEqual(same);
   });
 
   it('wykres: zamiana z liczbą; wypierany wykres nie trafia do slotu bez box (powtórzenie)', () => {
