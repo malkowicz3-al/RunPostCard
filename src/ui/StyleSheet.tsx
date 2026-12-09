@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 export const closesSheet = (key: string, dialogOpen: boolean, listOpen: boolean) => key === 'Escape' && !dialogOpen && !listOpen;
 
 // Panel „Style”: od 900 px stała kolumna obok pocztówki; węższy ekran: arkusz od dołu otwierany pływającym przyciskiem (CSS).
-export function StyleSheet({ children }: { children: ReactNode }) {
+export function StyleSheet({ children, fabExtra }: { children: ReactNode; fabExtra?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -39,6 +39,7 @@ export function StyleSheet({ children }: { children: ReactNode }) {
         </div>
         {children}
       </div>
+      <div className="fab-row">
       <button className="style-fab" ref={fab} aria-controls={id} aria-expanded={open} onClick={() => setOpen(true)}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
@@ -48,6 +49,8 @@ export function StyleSheet({ children }: { children: ReactNode }) {
         </svg>
         Style
       </button>
+      {fabExtra}
+      </div>
     </>
   );
 }

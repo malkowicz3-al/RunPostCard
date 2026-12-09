@@ -194,6 +194,18 @@ export function PostcardScreen({
     [items, places, layoutId],
   );
   const fieldDrag = useRef<string | null>(null); // pole, które palec przeciąga w trybie edycji
+  // Zaznaczone pole w trybie edycji: gesty działają na nie, niezależnie od tego, gdzie palec dotyka.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<Partial<Record<LayoutId, string[]>>>({});
+  const visible = useMemo(
+    () => placed.filter((i) => !removed[layoutId]?.includes(i.slot.id)),
+    [placed, removed, layoutId],
+  );
+  const removeSelected = () => {
+    if (!selected) return;
+    setRemoved((r) => ({ ...r, [layoutId]: [...(r[layoutId] ?? []), selected] }));
+    setSelected(null);
+  };
   const editingItem = items.find((i) => i.slot.id === editing) ?? null;
   // Miejsce wciśnięcia: przeciągnięcie (np. przesuwanie 3D) nie otwiera okna danych.
   const tap = useRef<{ x: number; y: number; id: string | null } | null>(null);
@@ -416,7 +428,7 @@ export function PostcardScreen({
     if (pickArmed) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (editMode && !fieldDrag.current) fieldDrag.current = tap.current.id;
+    if (editMode && !fieldDrag.current) fieldDrag.current = selected;
   };
 
   // Przesunięcie, skala i obrót wybranego pola; pierwszy palec przesuwa, drugi skaluje i obraca.
@@ -479,7 +491,11 @@ export function PostcardScreen({
       return;
     }
     const id = tap.current?.id;
-    if (e.type === 'pointerup' && id && opens(e)) setEditing(id);
+    // W trybie edycji dotknięcie zaznacza pole (albo odznacza, gdy trafiło w tło); okno danych jest w menu pola.
+    if (e.type === 'pointerup' && opens(e)) {
+      if (editMode) setSelected(id ?? null);
+      else if (id) setEditing(id);
+    }
     pointers.current.delete(e.pointerId);
     if (pointers.current.size === 0) {
       multiTouch.current = false;
@@ -534,14 +550,14 @@ export function PostcardScreen({
     iso,
     refined: isWorld ? worldRefined : zoomed.refined,
     terrain: terrainImage,
-    layout: placed,
+    layout: visible,
     route: isWorld || showRoute,
     routeColor: routeStyleEff,
     textStyle,
     person,
     glow: isWorld ? 0 : glow,
     mapDim: isWorld ? 0 : mapDim,
-  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, placed, showRoute, routeColor, person]);
+  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, visible, showRoute, routeColor, person]);
   const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} />;
 
   const currentSvg = () => previewRef.current?.querySelector('svg') ?? null;
@@ -629,9 +645,14 @@ export function PostcardScreen({
           ‹ Runs
         </button>
         <h1 className="run-title">{activity.name}</h1>
-        <button className="toggle" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
+        <button className="toggle edit-toggle-head" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
           Edit layout
         </button>
+        {editMode && (removed[layoutId]?.length ?? 0) > 0 && (
+          <button className="text-button" onClick={() => setRemoved((r) => ({ ...r, [layoutId]: [] }))}>
+            Restore fields
+          </button>
+        )}
       </div>
       <div className="postcard-layout">
         {/* Szachownica tylko na otoczce podglądu, żeby nie trafiła do eksportu. */}
@@ -665,7 +686,7 @@ export function PostcardScreen({
         >
           {previewCard}
           {/* Nakładka w HTML obok <svg>, żeby nie trafiła do eksportu. */}
-          {placed.map((item) => {
+          {visible.map((item) => {
             const b = placeBox(item, slotBox(item, DATA[item.slot.data].value(activity), scale));
             return (
               <button
@@ -673,7 +694,7 @@ export function PostcardScreen({
                 className="slot-hit"
                 aria-haspopup="dialog"
                 data-slot={item.slot.id}
-                data-active={editing === item.slot.id}
+                data-active={editing === item.slot.id || (editMode && selected === item.slot.id)}
                 aria-label={`${slotMenu(item.slot)} – change`}
                 style={{
                   left: `${b.x0 / 10.8}%`,
@@ -685,8 +706,21 @@ export function PostcardScreen({
               />
             );
           })}
+          {editMode && selected && (
+            // Poza obsługą gestów ramki: inaczej przycisk nie dostaje kliknięcia (ramka przechwytuje wskaźnik).
+            <div className="field-actions" onPointerDown={(e) => e.stopPropagation()}>
+              <button onClick={() => setEditing(selected)}>Change data</button>
+              <button onClick={removeSelected}>Remove field</button>
+            </div>
+          )}
         </div>
-        <StyleSheet>
+        <StyleSheet
+          fabExtra={
+            <button className="toggle edit-toggle-fab" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
+              Edit layout
+            </button>
+          }
+        >
           <div className="panel-pair" inert={exporting}>
             <LookPicker
               polyline={activity.map.summary_polyline}

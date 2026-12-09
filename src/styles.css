@@ -1709,6 +1709,27 @@ button.swatch,
   display: none;
 }
 
+.fab-row,
+.edit-toggle-fab {
+  display: none;
+}
+
+/* Zaznaczone pole: przyciski Change data / Remove field na dole pocztówki. */
+.field-actions {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+}
+
+.field-actions button {
+  flex: 1;
+  min-height: 44px;
+}
+
 @media (max-width: 899px) {
   .postcard-screen .postcard-frame {
     width: max(180px, min(100% - 32px, 480px, calc((100dvh - 226px) * 9 / 16))); /* bez przewijania: pasek, odstępy, przycisk Style i stopka */
@@ -1773,18 +1794,25 @@ button.swatch,
     box-shadow: none;
   }
 
-  .style-fab {
+  /* Przyciski na dole, obok siebie: Style i Edit layout. */
+  .fab-row {
     position: fixed;
     left: 50%;
     bottom: calc(16px + env(safe-area-inset-bottom));
     z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transform: translateX(-50%);
+  }
+
+  .style-fab {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     padding: 12px 22px;
     border: 0;
     border-radius: 999px;
-    transform: translateX(-50%);
     background: var(--text);
     color: var(--bg);
     font-size: 16px;
@@ -1792,7 +1820,22 @@ button.swatch,
     box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
   }
 
-  .style-panel[data-open='true'] + .style-fab {
+  .fab-row .edit-toggle-fab {
+    display: inline-flex;
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 12px 18px;
+    border-radius: 999px;
+    background: var(--bg);
+    font-size: 15px;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.4);
+  }
+
+  .style-panel[data-open='true'] ~ .fab-row {
+    display: none;
+  }
+
+  .edit-toggle-head {
     display: none;
   }
 
