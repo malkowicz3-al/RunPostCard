@@ -601,10 +601,18 @@ export const LAYOUT_ORDER: LayoutId[] = [
 export type SlotPick = { data: SlotData; form: SlotForm };
 export type Overrides = Partial<Record<string, SlotPick>>;
 
+// Wykres w polu bez box: pas pełnej szerokości przy polu (przesuwalny ręcznie w Edit layout).
+const fieldBox = (i: LayoutItem): Box => {
+  const y0 = Math.min(Math.max(i.y - 150, 40), 1920 - 340);
+  return { x0: 60, y0, x1: 1020, y1: y0 + 300 };
+};
+
 export function resolveLayout(id: LayoutId, overrides?: Overrides): LayoutItem[] {
   return LAYOUTS[id].items.map((i) => {
     const o = overrides?.[i.slot.id];
-    return o ? { ...i, slot: { ...i.slot, ...o } } : i;
+    if (!o) return i;
+    const item = { ...i, slot: { ...i.slot, ...o } };
+    return o.form !== 'number' && !i.box ? { ...item, box: fieldBox(i) } : item;
   });
 }
 
@@ -618,7 +626,7 @@ export function swapSlot(items: LayoutItem[], slotId: string, pick: SlotPick): O
   const map: Overrides = Object.fromEntries(items.map((i) => [i.slot.id, { data: i.slot.data, form: i.slot.form }]));
   const self = items.find((i) => i.slot.id === slotId);
   const target = map[slotId];
-  if (!self || !target || same(target, pick) || (pick.form !== 'number' && !self.box)) return map;
+  if (!self || !target || same(target, pick)) return map;
   const other = items.find((i) => i.slot.id !== slotId && same(i.slot, pick));
   if (other && (target.form === 'number' || other.box)) map[other.slot.id] = target;
   map[slotId] = pick;
