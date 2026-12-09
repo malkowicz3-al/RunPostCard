@@ -7,9 +7,9 @@ import { GYM_PHOTOS } from '../postcard/gym';
 import { RouteThumb } from './RouteThumb';
 import { Select } from './Select';
 
-export type Look = 'gradient' | 'transparent' | 'photo' | 'gym' | 'world' | ThemeId;
+export type Look = 'gradient' | 'transparent' | 'photo' | 'gym' | 'world' | 'poster' | ThemeId;
 // 'gradient' = tło awaryjne (bez trasy albo po błędzie mapy), na liście tylko wtedy.
-type Background = 'gradient' | 'transparent' | 'photo' | 'gym' | 'map' | 'world';
+type Background = 'gradient' | 'transparent' | 'photo' | 'gym' | 'map' | 'world' | 'poster';
 const GYM_OPTIONS = GYM_PHOTOS.map((_, i) => ({ id: String(i), label: `Gym ${i + 1}` }));
 
 const THEME_IDS = Object.keys(THEMES) as ThemeId[];
@@ -82,12 +82,19 @@ export function LookPicker({
     { id: 'photo', label: photoBusy ? 'Loading…' : 'Photo' },
     { id: 'gym', label: 'Gym' },
     // Bez trasy nie ma projekcji, więc nie ma też mapy.
-    ...(hasRoute ? [{ id: 'map' as const, label: 'Map' }, { id: 'world' as const, label: 'World' }] : []),
+    // Poster: sama trasa na gradiencie, bez mapy.
+    ...(hasRoute ? [{ id: 'poster' as const, label: 'Poster' }, { id: 'map' as const, label: 'Map' }, { id: 'world' as const, label: 'World' }] : []),
   ];
 
   const backgroundPreview = (id: Background) => {
     if (id === 'map') return themeThumb(lastTheme.current);
     if (id === 'world') return worldThumb(worldGenre);
+    if (id === 'poster')
+      return (
+        <span className="look-preview" style={{ background: gradientCss() }}>
+          <RouteThumb polyline={polyline} style={null} route="#ffffff" />
+        </span>
+      );
     if (id === 'gym') return <span className="look-preview look-photo" style={{ backgroundImage: `url(${GYM_PHOTOS[gymIndex]})` }} />;
     if (id === 'photo')
       return photoHref ? (

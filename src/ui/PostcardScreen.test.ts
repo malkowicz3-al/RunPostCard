@@ -29,15 +29,11 @@ describe('initialLook', () => {
     const treadmill = mockActivities().find((a) => a.trainer)!;
     expect(initialLook(treadmill)).toBe('gym');
   });
-  it('mapa Light przy jasnym motywie systemu, inaczej Dark', () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('light') }));
-    expect(initialLook(run)).toBe('light');
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    expect(initialLook(run)).toBe('dark');
-    vi.stubGlobal('matchMedia', undefined);
-    expect(initialLook(run)).toBe('dark');
+  it('wygląd z puli jest stały dla tego samego biegu', () => {
+    expect(initialLook(run)).toBe(initialLook(run));
   });
-  it('nigdy World (świat tylko z wyboru)', () => {
-    expect(initialLook(run)).not.toBe('world');
+  it('Shuffle (inny seed) daje różne wyglądy', () => {
+    const looks = new Set([0, 1, 2, 3, 4, 5, 6, 7].map((n) => initialLook(run, n)));
+    expect(looks.size).toBeGreaterThan(1);
   });
 });

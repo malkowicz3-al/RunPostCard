@@ -15,6 +15,7 @@ import { Postcard } from '../postcard/Postcard';
 import type { TextStyle } from '../postcard/SlotNumber';
 import { ROUTE_BOX } from '../postcard/Route';
 import { gradientCss } from '../postcard/Background';
+import { pickLook, type PoolPick } from '../postcard/lookPool';
 import { GYM_PHOTOS, randomGymIndex } from '../postcard/gym';
 import { colorScale, type RouteColor } from '../postcard/routeColor';
 import { CAMERA_CENTER, DEFAULT_CAMERA, cameraDelta, clampCamera, keepCamera, twistDegrees, type Camera } from '../lib/camera';
@@ -102,10 +103,13 @@ function previewColors(
 }
 
 // Domyślne tło: mapa Dark albo Light wg motywu systemu. Bez trasy nie ma mapy: bieżnia dostaje zdjęcie bieżni, reszta gradient.
-export function initialLook(activity: Activity): Look {
+export function initialLook(activity: Activity, shuffle = 0): Look {
   if (!fitRoute(activity.map.summary_polyline, ROUTE_BOX)) return activity.trainer ? 'gym' : 'gradient';
-  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  return lookFor(activity, shuffle).look;
 }
+
+// Wygląd z puli dla biegu: stały dla tego biegu; Shuffle podbija seed i losuje inny.
+export const lookFor = (activity: Activity, shuffle = 0): PoolPick => pickLook(activity.id + shuffle * 7919, new Date(), !!activity.trainer);
 
 // Ikona przy przyciskach, które przełączają między dwoma stanami (etykieta = stan bieżący).
 const SwapIcon = () => (
@@ -179,7 +183,8 @@ export function PostcardScreen({
   const [mapDim, setMapDim] = useState(0);
   // Świat World (ADR 0013): ziarno z biegu, „New world” losuje inne (tylko w pamięci).
   const [worldSeed, setWorldSeed] = useState(() => hashSeed(activity.id));
-  const [worldGenre, setWorldGenre] = useState<GenreId>('scifi');
+  const [worldGenre, setWorldGenre] = useState<GenreId>(() => lookFor(activity).genre ?? 'scifi');
+  const [shuffle, setShuffle] = useState(0);
   const [worldVariant, setWorldVariant] = useState('violet'); // kolor Sci-fi; inne gatunki go pomijają
   const [terrainPick, setTerrainPick] = useState<boolean | null>(null); // null = automatycznie z przewyższenia
   const [layoutId, setLayoutId] = useState<LayoutId>('classic');
@@ -403,7 +408,20 @@ export function PostcardScreen({
     setEditing(null);
     setTerrainPick(null);
     setWorldSeed(hashSeed(activity.id));
+    setShuffle(0);
+    setLook(initialLook(activity));
+    const p = lookFor(activity);
+    if (p.genre) setWorldGenre(p.genre);
   }, [activity]);
+
+  // Shuffle: inny wygląd z tej samej puli, tylko na czas sesji.
+  const shuffleLook = () => {
+    const n = shuffle + 1;
+    setShuffle(n);
+    const p = lookFor(activity, n);
+    choose(p.look);
+    if (p.genre) chooseWorldGenre(p.genre);
+  };
 
   useEffect(() => {
     setPickArmed(false);
@@ -646,6 +664,11 @@ export function PostcardScreen({
           ‹ Runs
         </button>
         <h1 className="run-title">{activity.name}</h1>
+        {fit && (
+          <button className="toggle" onClick={shuffleLook}>
+            Shuffle
+          </button>
+        )}
         <button className="toggle edit-toggle-head" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
           Edit layout
         </button>
