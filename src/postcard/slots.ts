@@ -64,6 +64,8 @@ import {
   ZoneBarChart,
 } from './SlotCharts2';
 import { HrDriftChart, PaceBinsChart, PacingChart, PaceStripChart, SplitDeltaChart } from './SlotCharts3';
+import { IntervalsChart } from './IntervalsChart';
+import { workoutOf } from './intervals';
 import { labelAboveY, type LabelPos, type SlotAnchor } from './SlotNumber';
 
 // Slot = co pokazać (data) + jak narysować (form). Nowe dane/formy dopisujemy tylko do rejestrów.
@@ -114,6 +116,7 @@ export type ChartForm =
   | 'climbrate'
   | 'trio'
   | 'pacebins'
+  | 'intervals'
   | 'hrdrift'
   | 'splitdelta'
   | 'pacestrip'
@@ -203,6 +206,7 @@ export const CHARTS: Record<
   splitdelta: { data: 'pace', menu: 'Splits vs average', label: 'VS AVERAGE', has: (s) => kmSplits(s).length > 1, Component: SplitDeltaChart },
   pacestrip: { data: 'pace', menu: 'Pace strip', label: 'PACE MAP', has: (s) => series(s, 'velocity', 2).length > 0, Component: PaceStripChart },
   pacing: { data: 'time', menu: 'Even pace', label: 'EVEN PACE', has: (s) => pacingSeries(s, 2).length > 0, Component: PacingChart },
+  intervals: { data: 'pace', menu: 'Intervals', label: 'INTERVALS', has: (s) => workoutOf(s) !== null, Component: IntervalsChart },
 };
 
 export const slotMenu = (s: Slot) => (s.form === 'number' ? DATA[s.data].menu : CHARTS[s.form].menu);

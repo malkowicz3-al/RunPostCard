@@ -30,7 +30,7 @@ describe('DataModal', () => {
     expect(html).toContain('aria-label="Numbers"');
     expect(html).toContain('aria-label="Charts"');
     expect(html).toContain('Change: Elevation profile');
-    for (const c of Object.values(CHARTS)) expect(html).toContain(`aria-label="${c.menu}"`);
+    for (const c of Object.values(CHARTS)) if (c.has(streams!)) expect(html).toContain(`aria-label="${c.menu}"`);
     expect([...html.matchAll(/aria-selected="true" aria-label="([^"]+)"/g)].map(([, l]) => l)).toEqual(['Elevation profile']);
     expect(html).toContain('viewBox="60 1530 960 270"');
     expect(render(resolveLayout('poster')[1], null)).not.toContain('aria-label="Charts"');

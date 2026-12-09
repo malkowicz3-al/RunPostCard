@@ -1,5 +1,5 @@
 // Tylko dev (?mock=1): fałszywe biegi do podglądu listy i pocztówki. Dane są wymyślone.
-import type { Activity, RunStreams } from '../strava/api';
+import type { Activity, Lap, RunStreams } from '../strava/api';
 import { decodePolyline } from '../lib/polyline';
 
 // Koder Google encoded polyline (odwrotność src/lib/polyline.ts).
@@ -135,6 +135,11 @@ function haversine([lat1, lng1]: [number, number], [lat2, lng2]: [number, number
   return 2 * 6371000 * Math.asin(Math.sqrt(a));
 }
 
+function mockIntervalLaps(): Lap[] {
+  const lap = (moving_time: number, average_speed: number) => ({ moving_time, elapsed_time: moving_time, distance: moving_time * average_speed, average_speed });
+  return [lap(600, 2.5), ...Array.from({ length: 15 }, () => [lap(45, 4.5), lap(15, 2.0)]).flat(), lap(300, 2.5)];
+}
+
 // Syntetyczne strumienie (deterministyczne): wzgórze z sinusa, wolniej i wyższe tętno pod górę.
 export function mockStreams(activity: Activity): RunStreams {
   const latlng = decodePolyline(activity.map.summary_polyline);
@@ -157,6 +162,8 @@ export function mockStreams(activity: Activity): RunStreams {
   const streams: RunStreams = { latlng, distance, time, altitude, velocity };
   const hr = activity.average_heartrate;
   if (hr) streams.heartrate = distance.map((d, i) => Math.round(hr + 25 * (grade[i] / maxGrade) + 10 * (d / D - 0.5)));
+  // Okrążenia (jak ze Stravy) dla biegu interwałowego: rozgrzewka, 15 × 45 s / 15 s, wyciszenie.
+  if (/intervals/i.test(activity.name)) streams.laps = mockIntervalLaps();
   const cad = activity.average_cadence;
   if (cad) streams.cadence = grade.map((g, i) => Math.round(cad + 3 * (g / maxGrade) + 2 * Math.sin(i / 7)));
   return streams;

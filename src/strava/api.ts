@@ -19,6 +19,9 @@ export type Activity = {
   trainer?: boolean; // true = bieg na urządzeniu stacjonarnym (bieżnia)
 };
 
+// Okrążenie (lap) z /activities/{id}/laps: każdy odcinek nagrany osobno (rozgrzewka, praca, odpoczynek, wyciszenie).
+export type Lap = { moving_time: number; elapsed_time: number; distance: number; average_speed: number };
+
 // Strumienie jednego biegu; wszystkie tablice mają tę samą długość co latlng.
 export type RunStreams = {
   latlng: [number, number][]; // [lat, lng], jak decodePolyline
@@ -28,6 +31,7 @@ export type RunStreams = {
   heartrate?: number[]; // bpm
   velocity?: number[]; // m/s (velocity_smooth)
   cadence?: number[]; // kroki na minutę jednej nogi (jak average_cadence)
+  laps?: Lap[]; // z osobnego zapytania; brak, gdy Strava nie ma okrążeń
 };
 
 export class SessionExpiredError extends Error {}
@@ -93,11 +97,27 @@ export function normalizeStreams(raw: unknown): RunStreams | null {
 }
 
 export async function fetchStreams(id: number): Promise<RunStreams | null> {
-  return normalizeStreams(
+  const streams = normalizeStreams(
     await stravaGet<unknown>(
       `/activities/${id}/streams?keys=latlng,altitude,heartrate,velocity_smooth,cadence,distance,time&key_by_type=true`,
     ),
   );
+  if (streams) streams.laps = await fetchLaps(id);
+  return streams;
+}
+
+// Okrążenia są dodatkiem: błąd albo brak nie psuje reszty biegu (wtedy wykrywanie z prędkości).
+async function fetchLaps(id: number): Promise<Lap[] | undefined> {
+  try {
+    const laps = await stravaGet<unknown>(`/activities/${id}/laps`);
+    if (!Array.isArray(laps)) return undefined;
+    return laps.filter(
+      (l): l is Lap => typeof l?.moving_time === 'number' && typeof l?.average_speed === 'number' && typeof l?.distance === 'number',
+    );
+  } catch (e) {
+    if (e instanceof SessionExpiredError) throw e;
+    return undefined;
+  }
 }
 
 // Jedna strona aktywności; done = Strava zwróciła mniej niż perPage (dalej nic nie ma). Liczy się przed filtrem biegów.
