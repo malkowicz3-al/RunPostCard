@@ -504,8 +504,9 @@ export function PostcardScreen({
   };
 
   // e.detail === 0: klawiatura (Enter/Spacja), bez wskaźnika.
+  // W trybie edycji dotknięcie zaznacza pole (w onPointerUp), a okno danych otwiera tylko „Change data”.
   const onSlotClick = (e: ReactMouseEvent, id: string) => {
-    if (opens(e, e.detail === 0)) setEditing(id);
+    if (!editMode && opens(e, e.detail === 0)) setEditing(id);
   };
 
   const pick = (p: SlotPick) => {
