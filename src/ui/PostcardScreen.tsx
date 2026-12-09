@@ -27,7 +27,7 @@ import { hillshade, reliefImage, shadeOverlay } from '../lib/relief';
 import { fitRoute } from '../lib/routePath';
 import { zoomRegion } from '../lib/zoomRegion';
 import { POSTCARD_DETAILED, POSTCARD_NAMED } from '../lib/vectorMap';
-import { DATA, resolveLayout, slotBox, slotMenu, swapSlot, type LayoutId, type Overrides, type SlotPick } from '../postcard/slots';
+import { DATA, placeBox, resolveLayout, slotBox, slotMenu, swapSlot, type LayoutId, type Overrides, type Place, type SlotPick } from '../postcard/slots';
 import { THEMES, type ThemeId } from '../postcard/themes';
 import { DEFAULT_ACCENT } from '../postcard/themes/neon';
 import { decorateWorld, worldProps } from '../world/decorate';
@@ -186,6 +186,14 @@ export function PostcardScreen({
   const [overrides, setOverrides] = useState<Partial<Record<LayoutId, Overrides>>>({});
   const [editing, setEditing] = useState<string | null>(null);
   const items = useMemo(() => resolveLayout(layoutId, overrides[layoutId]), [layoutId, overrides]);
+  // Edycja palcem: przesunięcie, skala i obrót pól danych (tylko w trybie „Edit layout”, mapa wtedy stoi).
+  const [editMode, setEditMode] = useState(false);
+  const [places, setPlaces] = useState<Partial<Record<LayoutId, Record<string, Place>>>>({});
+  const placed = useMemo(
+    () => items.map((i) => { const p = places[layoutId]?.[i.slot.id]; return p ? { ...i, place: p } : i; }),
+    [items, places, layoutId],
+  );
+  const fieldDrag = useRef<string | null>(null); // pole, które palec przeciąga w trybie edycji
   const editingItem = items.find((i) => i.slot.id === editing) ?? null;
   // Miejsce wciśnięcia: przeciągnięcie (np. przesuwanie 3D) nie otwiera okna danych.
   const tap = useRef<{ x: number; y: number; id: string | null } | null>(null);
@@ -408,7 +416,16 @@ export function PostcardScreen({
     if (pickArmed) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (editMode && !fieldDrag.current) fieldDrag.current = tap.current.id;
   };
+
+  // Przesunięcie, skala i obrót wybranego pola; pierwszy palec przesuwa, drugi skaluje i obraca.
+  const editField = (id: string, change: (p: Place) => Place) =>
+    setPlaces((all) => {
+      const cur = all[layoutId] ?? {};
+      return { ...all, [layoutId]: { ...cur, [id]: change(cur[id] ?? { dx: 0, dy: 0, s: 1, r: 0 }) } };
+    });
+
 
   const onPointerMove = (e: ReactPointerEvent) => {
     const all = pointers.current;
@@ -418,6 +435,20 @@ export function PostcardScreen({
     const next = { x: e.clientX, y: e.clientY };
     const units = SIZE[0] / svg.getBoundingClientRect().width; // px ekranu -> jednostki SVG
     const other = [...all].find(([id]) => id !== e.pointerId)?.[1];
+    if (editMode) {
+      const id = fieldDrag.current;
+      if (id && all.size === 1) editField(id, (p) => ({ ...p, dx: p.dx + (next.x - prev.x) * units, dy: p.dy + (next.y - prev.y) * units }));
+      else if (id && other) {
+        const before = Math.hypot(prev.x - other.x, prev.y - other.y);
+        const after = Math.hypot(next.x - other.x, next.y - other.y);
+        let turn = (Math.atan2(next.y - other.y, next.x - other.x) - Math.atan2(prev.y - other.y, prev.x - other.x)) * (180 / Math.PI);
+        if (turn > 180) turn -= 360;
+        if (turn < -180) turn += 360;
+        if (before > 0) editField(id, (p) => ({ ...p, s: p.s * (after / before), r: p.r + turn }));
+      }
+      all.set(e.pointerId, next);
+      return;
+    }
     if (all.size === 1) {
       moveCamera((c) => ({ ...c, x: c.x + (next.x - prev.x) * units, y: c.y + (next.y - prev.y) * units }));
     } else if (other) {
@@ -450,7 +481,10 @@ export function PostcardScreen({
     const id = tap.current?.id;
     if (e.type === 'pointerup' && id && opens(e)) setEditing(id);
     pointers.current.delete(e.pointerId);
-    if (pointers.current.size === 0) multiTouch.current = false;
+    if (pointers.current.size === 0) {
+      multiTouch.current = false;
+      fieldDrag.current = null;
+    }
   };
 
   // e.detail === 0: klawiatura (Enter/Spacja), bez wskaźnika.
@@ -500,14 +534,14 @@ export function PostcardScreen({
     iso,
     refined: isWorld ? worldRefined : zoomed.refined,
     terrain: terrainImage,
-    layout: items,
+    layout: placed,
     route: isWorld || showRoute,
     routeColor: routeStyleEff,
     textStyle,
     person,
     glow: isWorld ? 0 : glow,
     mapDim: isWorld ? 0 : mapDim,
-  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, items, showRoute, routeColor, person]);
+  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, placed, showRoute, routeColor, person]);
   const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} />;
 
   const currentSvg = () => previewRef.current?.querySelector('svg') ?? null;
@@ -595,11 +629,14 @@ export function PostcardScreen({
           ‹ Runs
         </button>
         <h1 className="run-title">{activity.name}</h1>
+        <button className="toggle" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
+          Edit layout
+        </button>
       </div>
       <div className="postcard-layout">
         {/* Szachownica tylko na otoczce podglądu, żeby nie trafiła do eksportu. */}
         <div
-          className={`postcard-frame${look === 'transparent' ? ' checkerboard' : ''}${fit ? ' pannable' : ''}${pickArmed ? ' picking' : ''}`}
+          className={`postcard-frame${look === 'transparent' ? ' checkerboard' : ''}${fit && !editMode ? ' pannable' : ''}${pickArmed ? ' picking' : ''}`}
           ref={previewRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -628,8 +665,8 @@ export function PostcardScreen({
         >
           {previewCard}
           {/* Nakładka w HTML obok <svg>, żeby nie trafiła do eksportu. */}
-          {items.map((item) => {
-            const b = slotBox(item, DATA[item.slot.data].value(activity), scale);
+          {placed.map((item) => {
+            const b = placeBox(item, slotBox(item, DATA[item.slot.data].value(activity), scale));
             return (
               <button
                 key={item.slot.id}

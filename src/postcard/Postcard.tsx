@@ -19,7 +19,7 @@ import { RouteLegend } from './RouteLegend';
 import { StravaMark } from './StravaMark';
 import { SlotNumber, type TextStyle } from './SlotNumber';
 import { liveValue } from './liveValue';
-import { ALONG_ROUTE, DATA, chartFor, defaultLayout, fitted, type LayoutItem } from './slots';
+import { ALONG_ROUTE, DATA, chartFor, defaultLayout, fitted, placeTransform, type LayoutItem } from './slots';
 import { THEMES, type MapTheme, type ThemeId } from './themes';
 import { Props } from '../world/Props';
 import type { Prop } from '../world/decorate';
@@ -362,7 +362,11 @@ export function Postcard({
       <>
       <g color={text.color} filter={text.filter}>
         <g fontStyle={textStyle?.italic ? 'italic' : undefined} filter={textStyle?.shadow ? 'url(#text-shadow)' : undefined}>
-          {layout.map((item) => slotNode(item))}
+          {layout.map((item) => (
+            <g key={item.slot.id} transform={placeTransform(item)}>
+              {slotNode(item)}
+            </g>
+          ))}
         </g>
       </g>
       <StravaMark x={60} y={1820} variant={out?.mark} />

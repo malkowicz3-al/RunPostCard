@@ -134,7 +134,11 @@ export type LayoutItem = {
   labelPos?: LabelPos;
   labelSize?: number;
   box?: Box; // tylko sloty z box przyjmują wykresy; pola liczby wylicza z niego numberIn
+  place?: Place; // ręczne przesunięcie, skala i obrót pola (edycja palcem); bez niego pole stoi w miejscu
 };
+
+// Przesunięcie w jednostkach płótna, skala i obrót (stopnie) wokół punktu (x, y) pola.
+export type Place = { dx: number; dy: number; s: number; r: number };
 
 export const DATA: Record<SlotData, { label: string; menu: string; value: (a: Activity) => string }> = {
   distance: { label: 'DISTANCE (KM)', menu: 'Distance', value: (a) => formatDistanceKm(a.distance) },
@@ -657,4 +661,33 @@ export function slotBox(item: LayoutItem, value: string, scale: number): Box {
   const y0 = pos === 'above' ? labelAboveY(item.y, size) - 0.75 * labelSize * scale : top;
   const y1 = pos === 'below' ? item.y + 68 : item.y + 0.2 * size;
   return { x0, y0, x1: x0 + w, y1 };
+}
+
+// Punkt pola po przesunięciu, skali i obrocie; zgodne z transformacją SVG z placeTransform.
+export function placePoint(item: LayoutItem, x: number, y: number): [number, number] {
+  const p = item.place;
+  if (!p) return [x, y];
+  const a = (p.r * Math.PI) / 180;
+  const c = Math.cos(a), s = Math.sin(a);
+  const ox = (x - item.x) * p.s, oy = (y - item.y) * p.s;
+  return [item.x + p.dx + ox * c - oy * s, item.y + p.dy + ox * s + oy * c];
+}
+
+// Najmniejszy prostokąt obejmujący pole po przekształceniu (dla nakładki do klikania).
+export function placeBox(item: LayoutItem, b: Box): Box {
+  const pts = [
+    placePoint(item, b.x0, b.y0),
+    placePoint(item, b.x1, b.y0),
+    placePoint(item, b.x0, b.y1),
+    placePoint(item, b.x1, b.y1),
+  ];
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+// Transformacja SVG pola: najpierw skala i obrót wokół (x, y), potem przesunięcie.
+export function placeTransform(item: LayoutItem): string | undefined {
+  const p = item.place;
+  if (!p) return undefined;
+  return `translate(${item.x + p.dx} ${item.y + p.dy}) rotate(${p.r}) scale(${p.s}) translate(${-item.x} ${-item.y})`;
 }

@@ -11,6 +11,9 @@ import {
   est,
   resolveLayout,
   slotBox,
+  placeBox,
+  placePoint,
+  placeTransform,
   swapSlot,
   type Box,
   CHARTS,
@@ -159,5 +162,37 @@ describe('geometria układów', () => {
               if (b.x0 < o.x0 || b.x1 > o.x1 || b.y0 < o.y0 || b.y1 > o.y1) errors.push(`${id}.${i.slot.id} ${d} "${value}" ${scale}`);
             }
     expect([...new Set(errors)].slice(0, 10)).toEqual([]);
+  });
+});
+
+describe('ręczne przesunięcie pola (place)', () => {
+  const item = { ...defaultLayout[0], place: undefined } as (typeof defaultLayout)[number];
+  const at = (place?: { dx: number; dy: number; s: number; r: number }) => ({ ...item, x: 100, y: 200, place });
+
+  it('bez place punkt i prostokąt stoją w miejscu', () => {
+    expect(placePoint(at(), 10, 20)).toEqual([10, 20]);
+    const b = { x0: 50, y0: 60, x1: 90, y1: 120 };
+    expect(placeBox(at(), b)).toEqual(b);
+    expect(placeTransform(at())).toBeUndefined();
+  });
+
+  it('przesunięcie dodaje dx, dy', () => {
+    expect(placePoint(at({ dx: 30, dy: -10, s: 1, r: 0 }), 100, 200)).toEqual([130, 190]);
+  });
+
+  it('skala 2 wokół punktu kotwicy: odległość od kotwicy rośnie dwukrotnie', () => {
+    expect(placePoint(at({ dx: 0, dy: 0, s: 2, r: 0 }), 110, 200)).toEqual([120, 200]);
+  });
+
+  it('obrót 90° zgodnie z SVG (oś x przechodzi w oś y)', () => {
+    const [x, y] = placePoint(at({ dx: 0, dy: 0, s: 1, r: 90 }), 110, 200);
+    expect(x).toBeCloseTo(100, 6);
+    expect(y).toBeCloseTo(210, 6);
+  });
+
+  it('placeBox obejmuje wszystkie cztery rogi po obrocie', () => {
+    const b = placeBox(at({ dx: 0, dy: 0, s: 1, r: 45 }), { x0: 90, y0: 190, x1: 110, y1: 210 });
+    expect(b.x0).toBeLessThan(90);
+    expect(b.x1).toBeGreaterThan(110);
   });
 });
