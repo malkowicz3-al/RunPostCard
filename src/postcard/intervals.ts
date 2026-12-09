@@ -6,7 +6,7 @@ export type Workout = { kind: 'intervals' | 'tempo'; work: Seg[]; rest: Seg[] };
 
 const MIN_REP = 15; // s, krótsze odcinki nie są powtórzeniem
 const TEMPO_MIN = 300; // s, ciągła praca, od której to tempówka
-const median = (a: number[]) => {
+export const medianOf = (a: number[]) => {
   const s = [...a].sort((x, y) => x - y);
   return s[Math.floor(s.length / 2)] ?? 0;
 };
@@ -29,20 +29,14 @@ export function classify(segs: Seg[]): Workout | null {
   const lo = Math.min(...core.map((s) => s.average_speed));
   if (hi >= lo * 1.2) {
     const thr = (hi + lo) / 2;
-    const blocks: Seg[][] = [];
-    let open = false;
-    for (const s of core) {
-      const isWork = s.average_speed >= thr;
-      if (isWork) {
-        if (!open) blocks.push([]);
-        blocks[blocks.length - 1].push(s);
-      }
-      open = isWork;
-    }
-    const reps = blocks.filter((bl) => bl.reduce((t, s) => t + s.moving_time, 0) >= MIN_REP);
-    if (reps.length >= 3) {
-      const work = reps.flat();
-      return { kind: 'intervals', work, rest: core.filter((s) => !work.includes(s)) };
+    const fast = core.filter((s) => s.average_speed >= thr);
+    // Rozgrzewka i wyciszenie potrafią być szybsze od progu (np. 1 km po 3,6 m/s): powtórzenie ma czas zbliżony do typowego.
+    const typical = medianOf(fast.map((s) => s.moving_time));
+    const work = fast.filter((s) => s.moving_time >= MIN_REP && s.moving_time >= typical / 3 && s.moving_time <= typical * 3);
+    if (work.length >= 3) {
+      const first = core.indexOf(work[0]);
+      const last = core.indexOf(work[work.length - 1]);
+      return { kind: 'intervals', work, rest: core.slice(first, last + 1).filter((s) => !work.includes(s)) };
     }
   }
   const total = core.reduce((t, s) => t + s.moving_time, 0);
@@ -81,4 +75,3 @@ export function workoutOf(s: RunStreams): Workout | null {
   return fromLaps ?? classify(segmentsFromStream(s));
 }
 
-export const medianOf = median;

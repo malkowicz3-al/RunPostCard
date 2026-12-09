@@ -16,6 +16,10 @@ describe('classify (okrążenia)', () => {
     expect(w?.work).toHaveLength(15);
     expect(w?.rest).toHaveLength(14);
   });
+  it('rozgrzewka i wyciszenie szybsze od progu nie liczą się jako powtórzenia', () => {
+    const segs = [lap(300, 3.6), lap(300, 3.6), ...session().slice(1, -1), lap(300, 3.6), lap(300, 3.6)];
+    expect(classify(segs)?.work).toHaveLength(15);
+  });
   it('długie powtórzenia (5 × 4 min) też są interwałami', () => {
     const segs = [lap(600, 2.5), ...Array.from({ length: 5 }, () => [lap(240, 4.2), lap(120, 2.0)]).flat(), lap(300, 2.5)];
     expect(classify(segs)?.kind).toBe('intervals');
