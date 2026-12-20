@@ -16,7 +16,9 @@ import { valentine } from './valentine';
 // variants: warianty koloru (obrót odcienia palety); festive: obiekty świąteczne zamiast części brył w 3D;
 // festiveColors: ich kolory (accent obiektu), bez nich kolor z accents.
 export type GenreId = 'scifi' | 'fantasy' | 'postapo' | 'bright' | 'christmas' | 'newyear' | 'easter' | 'valentine' | 'medieval';
-export type Variant = { id: string; label: string; swatch: string; hue: number; route: string };
+// palette: ręczne kolory wariantu (bez obrotu odcienia); bez niej wariant obraca paletę o hue.
+export type Palette = { bg: string; building: string; curb: string; lane: string; water: string };
+export type Variant = { id: string; label: string; swatch: string; hue: number; route: string; palette?: Palette };
 export type Genre = {
   label: string;
   theme: MapTheme;
@@ -93,21 +95,29 @@ const derived = new Map<string, Genre>();
 export function genreDef(id: GenreId, variantId?: string): Genre {
   const base = GENRES[id];
   const variant = base.variants?.find((v) => v.id === variantId);
-  if (!variant?.hue) return base;
+  if (!variant || (!variant.hue && !variant.palette)) return base;
   const key = `${id}:${variant.id}`;
   const cached = derived.get(key);
   if (cached) return cached;
-  const h = (c: string) => shiftHue(c, variant.hue);
   const { look } = base.props;
-  const genre: Genre = {
-    ...base,
-    theme: scifiTheme(variant),
-    accents: base.accents.map(h),
-    props: {
-      ...base.props,
-      look: { ...look, cars: look.cars.map(h), trail: look.trail && h(look.trail), ship: h(look.ship), engine: h(look.engine) },
-    },
-  };
+  const p = variant.palette;
+  const h = (c: string) => shiftHue(c, variant.hue);
+  const genre: Genre = p
+    ? {
+        ...base,
+        theme: scifiTheme(variant),
+        accents: [p.curb, p.lane, variant.route],
+        props: { ...base.props, look: { ...look, cars: [p.curb, p.lane], trail: p.lane, ship: p.curb, engine: p.lane } },
+      }
+    : {
+        ...base,
+        theme: scifiTheme(variant),
+        accents: base.accents.map(h),
+        props: {
+          ...base.props,
+          look: { ...look, cars: look.cars.map(h), trail: look.trail && h(look.trail), ship: h(look.ship), engine: h(look.engine) },
+        },
+      };
   derived.set(key, genre);
   return genre;
 }

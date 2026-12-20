@@ -76,7 +76,7 @@ export const THUMB: MapProfile = {
 type Ring = [number, number][];
 
 const DEFAULT_HEIGHT_M = 10; // budynek bez render_height w kafelku
-export const MAX_BUILDINGS = 5000; // największe obrysy
+export const MAX_BUILDINGS = 8000; // największe obrysy (więcej budynków na mapie szczegółowej, podgląd ich nie rysuje)
 
 // type jak w MVT: 2 = linia, 3 = poligon.
 export type MapFeature = {
@@ -96,8 +96,14 @@ export type MapFeature = {
 const ROAD: Record<string, MapKey> = {
   path: 'path',
   track: 'path',
+  footway: 'path',
+  cycleway: 'path',
+  pedestrian: 'path',
+  steps: 'path',
   minor: 'minor',
   service: 'minor',
+  unclassified: 'minor',
+  living_street: 'minor',
   secondary: 'mid',
   tertiary: 'mid',
   motorway: 'major',
@@ -132,7 +138,7 @@ const LANDUSE: Record<string, MapKey> = {
   garden: 'sport',
 };
 
-const LANDCOVER: Record<string, MapKey> = { wood: 'green', grass: 'green', farmland: 'field', sand: 'field' };
+const LANDCOVER: Record<string, MapKey> = { wood: 'green', grass: 'green', scrub: 'green', wetland: 'green', farmland: 'field', sand: 'field', bare_rock: 'field' };
 
 // Pusta lista = obiekt pomijany; most daje dwa klucze (droga + obwódka mostu).
 function classifyAll(f: Pick<MapFeature, 'layer' | 'type' | 'cls' | 'brunnel'>): MapKey[] {
