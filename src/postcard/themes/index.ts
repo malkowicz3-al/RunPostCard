@@ -113,8 +113,8 @@ export type ThemeOutput = {
   mark: StravaMarkVariant;
 };
 
-// accent: kolor neonu; Dark i Light ignorują. font: font pocztówki (szerokość napisu wstęgi Medieval).
-export type ThemeOptions = { accent?: string; font?: FontId };
+// accent: kolor neonu; Dark i Light ignorują.
+export type ThemeOptions = { accent?: string };
 
 export type MapTheme = {
   label: string;

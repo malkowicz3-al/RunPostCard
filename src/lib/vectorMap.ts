@@ -33,12 +33,9 @@ export const MAP_KEYS = [
 export type MapKey = (typeof MAP_KEYS)[number];
 // Obrys budynku w px płótna (tylko zewnętrzny pierścień) z wysokością dachu i dołu bryły w metrach.
 // accent i sign ustawia tylko dekoracja World (decorateWorld): neon bryły i świecący szyld na ścianie.
-// festive: w 3D zamiast bryły obiekt świąteczny (World Christmas i Easter, decorateWorld).
-export type Building = { ring: [number, number][]; h: number; min: number; accent?: string; sign?: boolean; festive?: 'gift' | 'tree' | 'egg' | 'bunny' };
+export type Building = { ring: [number, number][]; h: number; min: number; accent?: string; sign?: boolean };
 // buildings: bryły widoku 3D, tylko dla profilu z extrude (obok sklejonej warstwy building dla widoku płaskiego).
-// streets: nazwane ulice (transportation_name) w px płótna, tylko dla profilu z names (wstęga Medieval).
-export type Street = { name: string; line: [number, number][] };
-export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[]; streets?: Street[] };
+export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[] };
 // Linie się obrysowuje, resztę (poligony) tylko wypełnia.
 export const LINE_KEYS: ReadonlySet<MapKey> = new Set([
   'waterway',
@@ -58,15 +55,12 @@ export type MapProfile = {
   precision: number;
   minBuildingArea: number;
   extrude?: boolean;
-  names?: boolean;
   maxBuildings?: number; // domyślnie MAX_BUILDINGS
 };
 
 export const BASE_KEYS: MapKey[] = ['water', 'waterway', 'green', 'building', 'path', 'minor', 'mid', 'major'];
 export const POSTCARD: MapProfile = { keys: BASE_KEYS, tileUnits: 1024, precision: 1, minBuildingArea: 16 };
 export const POSTCARD_DETAILED: MapProfile = { ...POSTCARD, keys: [...MAP_KEYS], extrude: true };
-// Z nazwami ulic: tylko mapa bazowa World Medieval (wstęga).
-export const POSTCARD_NAMED: MapProfile = { ...POSTCARD_DETAILED, names: true };
 export const THUMB: MapProfile = {
   keys: ['water', 'waterway', 'minor', 'mid', 'major'],
   tileUnits: 256,
@@ -88,7 +82,6 @@ export type MapFeature = {
   h?: number; // render_height / render_min_height warstwy building (m)
   min?: number;
   hide3d?: boolean; // hide_3d: część pokryta inną bryłą (np. building:part), tylko płasko
-  name?: string; // nazwa ulicy z warstwy transportation_name
   geometry: { x: number; y: number }[][];
   tile: Tile;
   extent: number;
@@ -134,7 +127,6 @@ const LANDUSE: Record<string, MapKey> = {
 };
 
 // Klasy OpenMapTiles; drobniejsze rodzaje (footway, scrub, bare_rock) są tylko w subclass, więc nie ma ich tutaj.
-// Skały nie jako field: style ilustrowane rysują tam zaorane pola.
 const LANDCOVER: Record<string, MapKey> = { wood: 'green', grass: 'green', wetland: 'green', farmland: 'field', sand: 'field', rock: 'industrial' };
 // Linie poza drogami: molo jak ścieżka, kolejka linowa jak tor, prom przerywaną linią tunelu.
 const OTHER_LINES: Record<string, MapKey> = { pier: 'path', aerialway: 'rail', ferry: 'tunnel' };
@@ -185,10 +177,8 @@ export function buildMapLayers(
   const round = (v: number) => Math.round(v * k) / k;
   const parts: Partial<Record<MapKey, string[]>> = {};
   const buildings: (Building & { area: number; on: boolean })[] = [];
-  const streets: Street[] = [];
 
   for (const f of features) {
-    if (f.name) addStreet(f, f.name);
     for (const key of classify(f, profile)) addFeature(f, key);
   }
 
@@ -206,15 +196,6 @@ export function buildMapLayers(
       }
       return pts.length >= (line ? 2 : 3) ? pts : null;
     });
-  }
-
-  function addStreet(f: MapFeature, name: string) {
-    for (const line of project(f, true)) {
-      if (!line) continue;
-      const [minX, minY, maxX, maxY] = boxOf([line]);
-      if (maxX < cx0 || minX > cx1 || maxY < cy0 || minY > cy1) continue;
-      streets.push({ name, line });
-    }
   }
 
   function addFeature(f: MapFeature, key: MapKey) {
@@ -240,7 +221,6 @@ export function buildMapLayers(
 
   const layers: MapLayers = {};
   for (const key of MAP_KEYS) if (parts[key]) layers[key] = parts[key].join('');
-  if (streets.length) layers.streets = streets;
   if (buildings.length) {
     // Najpierw bryły ze środkiem na płótnie, żeby duże obrysy z zapasu clip ich nie wypierały.
     // shortcut: limit MAX_BUILDINGS brył; przy mocno przesuniętej kamerze widoczny obszar może leżeć poza płótnem, wtedy liczyć `on` wg widoku
@@ -401,7 +381,7 @@ export function loadTile(url: string, signal?: AbortSignal): Promise<VectorTile>
   );
 }
 
-const SOURCE_LAYERS = ['water', 'waterway', 'park', 'landcover', 'landuse', 'aeroway', 'building', 'transportation', 'transportation_name'];
+const SOURCE_LAYERS = ['water', 'waterway', 'park', 'landcover', 'landuse', 'aeroway', 'building', 'transportation'];
 
 type TileFeature = Omit<MapFeature, 'tile'>;
 
@@ -411,8 +391,6 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : u
 export function tileFeatures(vt: VectorTile, profile: MapProfile): TileFeature[] {
   const out: TileFeature[] = [];
   for (const name of SOURCE_LAYERS) {
-    const names = name === 'transportation_name';
-    if (names && !profile.names) continue;
     const layer = vt.layers[name];
     if (!layer) continue;
     for (let i = 0; i < layer.length; i++) {
@@ -423,14 +401,12 @@ export function tileFeatures(vt: VectorTile, profile: MapProfile): TileFeature[]
         cls: String(f.properties.class ?? ''),
         brunnel: f.properties.brunnel as string | undefined,
       };
-      // Tylko drogi i ścieżki (bez kolei, promów i kolejek linowych).
-      const street = names && f.type === 2 && ROAD[head.cls] ? String(f.properties.name ?? '').trim() : '';
-      if (!street && !classify(head, profile).length) continue;
+      if (!classify(head, profile).length) continue;
       const extra = name === 'building' ? {
               h: num(f.properties.render_height),
               min: num(f.properties.render_min_height),
               hide3d: f.properties.hide_3d === true,
-            } : street ? { name: street } : {};
+            } : {};
       out.push({ ...head, ...extra, geometry: f.loadGeometry(), extent: layer.extent });
     }
   }
@@ -441,7 +417,7 @@ export function tileFeatures(vt: VectorTile, profile: MapProfile): TileFeature[]
 const featureCache = new Map<string, Shared<TileFeature[]>>();
 
 function loadTileFeatures(url: string, profile: MapProfile, signal?: AbortSignal): Promise<TileFeature[]> {
-  const key = `${profile.keys.join()}${profile.names ? ' names' : ''} ${url}`;
+  const key = `${profile.keys.join()} ${url}`;
   return cached(featureCache, key, (shared) => loadTile(url, shared).then((vt) => tileFeatures(vt, profile)), signal);
 }
 
@@ -475,7 +451,7 @@ export async function loadRegionLayers(
   }
   const tiles = mapTiles(projection, size, profile.tileUnits, maxZoom, region);
   if (tiles.length > MAX_REGION_TILES) return null;
-  const sharper = { ...profile, names: false, precision: k > 2 ? 0.25 : 0.5, minBuildingArea: profile.minBuildingArea / k ** 2 };
+  const sharper = { ...profile, precision: k > 2 ? 0.25 : 0.5, minBuildingArea: profile.minBuildingArea / k ** 2 };
   return layersFromTiles(template, tiles, size, sharper, rect, signal);
 }
 
@@ -495,7 +471,7 @@ export async function loadAreaLayers(
   for (const k of [1, 0.5, 0.25]) {
     const tiles = mapTiles(projection, size, profile.tileUnits, maxZoom, { k, rect });
     if (tiles.length > MAX_AREA_TILES) continue;
-    const coarser = { ...profile, names: false, precision: profile.precision / k, minBuildingArea: profile.minBuildingArea / k ** 2 };
+    const coarser = { ...profile, precision: profile.precision / k, minBuildingArea: profile.minBuildingArea / k ** 2 };
     return layersFromTiles(template, tiles, size, coarser, rect, signal);
   }
   return null;

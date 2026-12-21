@@ -114,17 +114,17 @@ export function Postcard({
   }, [fit, shot, camera]);
   const showMap = background === 'map' && !!fit && !!map;
   const solid = !!iso && !draft;
-  // Podgląd (draft): bez budynków (i ozdób World z nich), ścieżek i pojazdów, żeby kadrowanie było płynne także na telefonie.
+  // Podgląd (draft): bez budynków, ścieżek i pojazdów, żeby kadrowanie było płynne także na telefonie.
   // W 3D z bryłami podłoga bez płaskich budynków.
   const floor = (l: MapLayers): MapLayers =>
     draft ? { ...l, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: undefined } : l;
   const vehicles = draft ? undefined : props;
   // Mapa i jej fragment w useMemo: w klatkach animacji zmienia się tylko trasa i liczby, ciężka mapa zostaje tym samym elementem.
   const themeDef = typeof theme === 'string' ? THEMES[theme] : theme;
-  const out = useMemo(() => (showMap ? themeDef.render(floor(map!), { accent, font }) : null), [showMap, themeDef, map, solid, draft, accent, font]);
+  const out = useMemo(() => (showMap ? themeDef.render(floor(map!), { accent }) : null), [showMap, themeDef, map, solid, draft, accent]);
   const style = useMemo(() => themeDef.style({ accent }), [themeDef, accent]);
   // Część bez mapy ('top', 'overlay'): same definicje motywu (filtry trasy i liczb, wzory faktury), które normalnie są w scenie.
-  const bareDefs = useMemo(() => (showMap && !showMapLayer ? themeDef.render({}, { accent, font }).scene : null), [showMap, showMapLayer, themeDef, accent, font]);
+  const bareDefs = useMemo(() => (showMap && !showMapLayer ? themeDef.render({}, { accent }).scene : null), [showMap, showMapLayer, themeDef, accent]);
   const relief = out ? terrain : undefined;
   // Bryły ze środkiem w ostrzejszym fragmencie biorą obrysy z niego, pozostałe z mapy bazowej.
   const buildings = useMemo((): Building[] | null => {

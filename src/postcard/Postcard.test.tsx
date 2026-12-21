@@ -4,7 +4,7 @@ import { mockActivities, mockStreams } from '../dev/mockActivities';
 import { MAP_ATTRIBUTION } from '../lib/vectorMap';
 import { TERRAIN_ATTRIBUTION } from '../lib/dem';
 import { Postcard } from './Postcard';
-import { GENRE_IDS, genreDef } from '../world/genres';
+import { GENRES, genreDef } from '../world/genres';
 import { THEMES, type ThemeId } from './themes';
 import { ROUTE_BOX } from './Route';
 import { CHARTS, DATA, defaultLayout, followSlot, LAYOUTS, resolveLayout } from './slots';
@@ -14,7 +14,6 @@ import { SlotNumber } from './SlotNumber';
 import { fitRoute } from '../lib/routePath';
 import { decorateWorld, worldProps } from '../world/decorate';
 import type { MapLayers } from '../lib/vectorMap';
-import { GENRES } from '../world/genres';
 
 const LAYERS = { water: 'M0 0L50 0L50 50Z', major: 'M0 100L500 100' };
 const hills = mockActivities().find((r) => r.name === 'Hill repeats')!;
@@ -92,7 +91,7 @@ describe('Postcard 3D', () => {
   });
 
   it('część bez mapy ma definicje filtrów motywu (trasa i liczby w wideo wyglądają jak na PNG)', () => {
-    for (const theme of [...(Object.keys(THEMES) as ThemeId[]), genreDef('scifi', 'hotpink').theme, ...GENRE_IDS.map((id) => genreDef(id).theme)])
+    for (const theme of [...(Object.keys(THEMES) as ThemeId[]), genreDef('scifi', 'hotpink').theme, GENRES.scifi.theme])
       for (const part of ['top', 'overlay'] as const) {
         const svg = renderToStaticMarkup(<Postcard activity={hills} background="map" map={LAYERS} theme={theme} streams={streams} part={part} />);
         for (const [, ref] of svg.matchAll(/url\(#([\w-]+)\)/g)) expect(svg).toContain(`id="${ref}"`);
@@ -435,7 +434,7 @@ describe('Postcard poświata i przyciemnienie mapy', () => {
   });
 });
 
-describe.each(['scifi', 'bright', 'christmas', 'newyear', 'easter', 'valentine'] as const)('Postcard World %s', (genre) => {
+describe('Postcard World Sci-fi', () => {
   const points = fitRoute(hills.map.summary_polyline, ROUTE_BOX)!.points;
   // Ręczna mapa: siatka brył i ulic na płótnie, dekorowana jak w PostcardScreen.
   const buildings = Array.from({ length: 40 }, (_, k) => {
@@ -449,18 +448,18 @@ describe.each(['scifi', 'bright', 'christmas', 'newyear', 'easter', 'valentine']
     building: buildings.map((b) => `M${b.ring.join('L')}Z`).join(''),
     buildings,
   };
-  const decorated = decorateWorld(layers, points, 1, genre);
-  const { theme, accents } = GENRES[genre];
+  const decorated = decorateWorld(layers, points, 1, 'scifi');
+  const { theme, accents } = GENRES.scifi;
   const base = {
     activity: hills,
     background: 'map' as const,
     map: decorated,
     theme,
-    props: worldProps(layers, points, 1, genre),
+    props: worldProps(layers, points, 1, 'scifi'),
     streams,
   };
-  // Ulica trasy pod trasą: asfalt 28 px (Sci-fi), jasna jezdnia 24 px (Bright i święta).
-  const road = new RegExp(`stroke="${theme.style().colors.major}" stroke-width="${genre === 'scifi' ? 28 : 24}"`);
+  // Ulica trasy pod trasą: asfalt 28 px.
+  const road = new RegExp(`stroke="${theme.style().colors.major}" stroke-width="28"`);
 
   it('2D i 3D: z podpisem OSM, lokalne i unikalne id, bez NaN, pojazdy nad mapą i pod trasą', () => {
     for (const view of ['flat', '3d'] as const) {
@@ -470,38 +469,23 @@ describe.each(['scifi', 'bright', 'christmas', 'newyear', 'easter', 'valentine']
       const ids = [...svg.matchAll(/id="([^"]+)"/g)].map(([, id]) => id);
       expect(new Set(ids).size).toBe(ids.length);
       expect(svg).not.toMatch(/NaN|Infinity/);
-      expect(svg.includes('class="world-props"')).toBe(base.props.length > 0);
-      expect(svg.includes(`world-${genre}-props-glow`)).toBe(GENRES[genre].props.look.glow && base.props.length > 0);
-      if (genre === 'scifi') {
-        const props = svg.indexOf('class="world-props"');
-        expect(props).toBeGreaterThan(svg.indexOf('id="world-scifi-lines"'));
-        expect(props).toBeLessThan(svg.indexOf('filter="url(#world-scifi-route)"'));
-      }
+      expect(svg).toContain('world-scifi-props-glow');
+      const props = svg.indexOf('class="world-props"');
+      expect(props).toBeGreaterThan(svg.indexOf('id="world-scifi-lines"'));
+      expect(props).toBeLessThan(svg.indexOf('filter="url(#world-scifi-route)"'));
       expect(svg, view).toMatch(road); // ulica pod trasą
       if (view === 'flat') {
         // Każda bryła narysowana raz (obrysy z kolorem gatunku zamiast warstwy building).
         const ring = decorated.buildings![0].ring.map(([x, y]) => `${x} ${y}`).join('L');
         expect(svg.split(ring)).toHaveLength(2);
-        // Ozdoby świąt (lampki, serca…) tylko płasko.
-        expect(svg.includes('class="world-decor"')).toBe(genre !== 'scifi' && genre !== 'bright');
-        for (const id of ids.filter((i) => i.startsWith('world-'))) expect(id).toMatch(new RegExp(`^world-${genre}-`));
+        for (const id of ids.filter((i) => i.startsWith('world-'))) expect(id).toMatch(/^world-scifi-/);
       }
       if (view === '3d') {
         expect(svg).toContain('transform="matrix(');
-        // Auta pod bryłami, statki nad nimi (dwie grupy, gdy są pojazdy).
-        if (base.props.length) expect(svg.split('class="world-props"')).toHaveLength(3);
-        expect(svg).not.toContain('class="world-decor"');
-        if (genre !== 'scifi' && genre !== 'bright') expect(svg).toContain(`filter="url(#world-${genre}-text)"`);
-        // Prezenty (wstążka) i choinki, jajka i króliki zamiast części brył.
-        if (genre === 'christmas') expect(svg).toContain('fill="#fff3c4"');
-        if (genre === 'easter') expect(decorated.buildings!.some((b) => b.festive)).toBe(true);
-        // Neon okien i krawędzi w kolorach gatunku (Bright bez akcentów); w świętach dachy w kolorach gatunku.
-        if (genre === 'scifi') expect(accents.filter((c) => svg.includes(`stroke="${c}"`)).length).toBeGreaterThanOrEqual(3);
-        else if (accents.length) {
-          // Szukane w gotowym tekście Buildings3D (ścieżki zamknięte „/>”, nie przez Reacta): biały akcent jest też gdzie indziej.
-          const solids = svg.match(/<g>((?:<path [^>]*\/>)+)<\/g>/)![1];
-          expect(accents.some((c) => solids.includes(`fill="${c}"`))).toBe(true);
-        }
+        // Auta pod bryłami, statki nad nimi (dwie grupy).
+        expect(svg.split('class="world-props"')).toHaveLength(3);
+        // Neon okien i krawędzi w kolorach gatunku.
+        expect(accents.filter((c) => svg.includes(`stroke="${c}"`)).length).toBeGreaterThanOrEqual(3);
       }
     }
   });
@@ -511,72 +495,5 @@ describe.each(['scifi', 'bright', 'christmas', 'newyear', 'easter', 'valentine']
     const svg = renderToStaticMarkup(<Postcard {...base} refined={{ rect, layers: decorated }} />);
     // Po scenie bazowej: bez floor fragment miałby tylko cienką linię major z MapBackground.
     expect(svg.slice(svg.indexOf('clip-path="url(#refined-clip)"'))).toMatch(road);
-  });
-});
-
-describe.each(['fantasy', 'postapo'] as const)('Postcard World %s', (genre) => {
-  const points = fitRoute(hills.map.summary_polyline, ROUTE_BOX)!.points;
-  // Ręczna mapa: gęsta siatka małych domków, kilka dużych brył, las, pole i duże jezioro pod trasą.
-  const ring = (x: number, y: number, w: number, h: number): [number, number][] => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-  const buildings = [
-    ...Array.from({ length: 600 }, (_, k) => ({ ring: ring(20 + (k % 40) * 26, 1250 + Math.floor(k / 40) * 40, 12, 10), h: 8, min: 0 })),
-    ...[[100, 300], [700, 320], [400, 900]].map(([x, y]) => ({ ring: ring(x, y, 50, 40), h: 15, min: 0 })),
-  ];
-  const layers: MapLayers = {
-    minor: 'M0 1240L1080 1240',
-    mid: 'M30 0L30 1920',
-    water: 'M0 1300L1080 1300L1080 1920L0 1920Z',
-    green: 'M600 400L1000 400L1000 700L600 700Z',
-    field: 'M100 400L400 400L400 600L100 600Z',
-    building: buildings.map((b) => `M${b.ring.join('L')}Z`).join(''),
-    buildings,
-  };
-  const decorated = decorateWorld(layers, points, 1, genre);
-  const base = { activity: hills, background: 'map' as const, map: decorated, theme: GENRES[genre].theme, streams };
-  const check = (svg: string) => {
-    expect(svg).toContain(MAP_ATTRIBUTION);
-    for (const [, ref] of svg.matchAll(/url\(#([\w-]+)\)/g)) expect(svg, `#${ref}`).toContain(`id="${ref}"`);
-    const ids = [...svg.matchAll(/id="([^"]+)"/g)].map(([, id]) => id);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(svg).not.toMatch(/NaN|Infinity/);
-    return ids;
-  };
-
-  it.runIf(genre === 'fantasy')('płasko: wzory, ramka, domki do 150, trasa z filtrem, nowe id z prefiksem', () => {
-    const svg = renderToStaticMarkup(<Postcard {...base} view="flat" />);
-    const ids = check(svg);
-    for (const id of ['world-fantasy-trees', 'world-fantasy-waves', 'world-fantasy-field', 'world-fantasy-meadow', 'world-fantasy-route'])
-      expect(ids).toContain(id);
-    for (const id of ids.filter((i) => i.startsWith('world-'))) expect(id).toMatch(/^world-fantasy-/);
-    expect(svg).toContain('filter="url(#world-fantasy-route)"');
-    expect(svg).toContain('width="1064" height="1904"'); // ramka
-    expect(svg).toContain('paint-order="stroke"'); // obrys wody i lasu
-    const walls = svg.match(/<path d="([^"]+)" fill="#f1e4c2"/)!;
-    const houses = walls[1].split('M').length - 1;
-    expect(houses).toBeGreaterThan(20);
-    expect(houses).toBeLessThanOrEqual(150);
-    // Obrysy brył nie są rysowane, tylko domki.
-    expect(svg).not.toContain(decorated.buildings![0].ring.map(([x, y]) => `${x} ${y}`).join('L'));
-    expect(svg).toMatch(/fill="#7a4a26"/); // statek na jeziorze
-  });
-
-  it.runIf(genre === 'postapo')('płasko: id z prefiksem, trasa z filtrem, ramka, ruiny 20–150 bez obrysów brył, bez statków', () => {
-    const svg = renderToStaticMarkup(<Postcard {...base} view="flat" />);
-    const ids = check(svg);
-    for (const id of ids.filter((i) => i.startsWith('world-'))) expect(id).toMatch(/^world-postapo-/);
-    expect(svg).toContain('filter="url(#world-postapo-route)"');
-    expect(svg).toContain('width="1064" height="1904"'); // ramka
-    const walls = [...svg.matchAll(/<path d="([^"]+)" fill="(#[0-9a-f]{6})"/g)].filter(([, , c]) => GENRES.postapo.accents.includes(c));
-    const ruins = walls.reduce((n, [, d]) => n + d.split('M').length - 1, 0);
-    expect(ruins).toBeGreaterThan(20);
-    expect(ruins).toBeLessThanOrEqual(150);
-    expect(svg).not.toContain(decorated.buildings![0].ring.map(([x, y]) => `${x} ${y}`).join('L'));
-    expect(svg).not.toMatch(/fill="#7a4a26"/); // bez statków
-  });
-
-  it('refined bez zdublowanych id; 3D się renderuje', () => {
-    const rect: Rect = [-500, -500, 1580, 2420];
-    check(renderToStaticMarkup(<Postcard {...base} refined={{ rect, layers: decorated }} />));
-    check(renderToStaticMarkup(<Postcard {...base} view="3d" />));
   });
 });

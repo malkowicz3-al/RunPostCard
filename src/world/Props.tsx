@@ -3,8 +3,7 @@ import type { Prop } from './decorate';
 
 const SHIP_LIFT = 60; // statki w 3D wiszą nad podłożem (px pocztówki)
 
-// Pojazdy świata: auto i statek po najwyżej 3 elementy, wygląd z gatunku, jedna wspólna poświata na grupie (jeśli gatunek
-// ją ma). Bez animacji.
+// Pojazdy świata: auto i statek po najwyżej 3 elementy, wygląd z gatunku, jedna wspólna poświata na grupie. Bez animacji.
 // W 3D punkt rzutujemy ręcznie (bez grupy z macierzą), żeby kształty nie były pochylone; layer dzieli auta (pod bryłami)
 // i statki (nad nimi). defs tylko w warstwie innej niż 'sky', więc dwie instancje w 3D nie dublują id.
 export function Props({ props, matrix, layer }: { props: Prop[]; matrix?: IsoRoute['matrix']; layer?: 'ground' | 'sky' }) {
@@ -21,7 +20,7 @@ export function Props({ props, matrix, layer }: { props: Prop[]; matrix?: IsoRou
   };
   return (
     <>
-      {layer !== 'sky' && look.glow && (
+      {layer !== 'sky' && (
         <defs>
           {/* Domyślny obszar filtra (bbox grupy + 10%): duży obszar w przestrzeni płótna rósł z kwadratem zoomu i spowalniał MP4. */}
           <filter id={glow}>
@@ -33,15 +32,15 @@ export function Props({ props, matrix, layer }: { props: Prop[]; matrix?: IsoRou
           </filter>
         </defs>
       )}
-      <g className="world-props" filter={look.glow ? `url(#${glow})` : undefined}>
+      <g className="world-props" filter={`url(#${glow})`}>
         {shown.map((p, k) => {
           const [x, y, angle] = place(p);
           if (p.kind === 'car')
             return (
               <g key={k} transform={`translate(${x} ${y}) rotate(${angle})`}>
-                {look.trail && <line x1={-16} y1={0} x2={-5} y2={0} stroke={look.trail} strokeWidth={2} strokeLinecap="round" opacity={0.7} />}
+                <line x1={-16} y1={0} x2={-5} y2={0} stroke={look.trail} strokeWidth={2} strokeLinecap="round" opacity={0.7} />
                 <rect x={-5} y={-2} width={10} height={4} rx={2} fill={look.cars[k % look.cars.length]} />
-                {look.glow && <circle cx={5} cy={0} r={1.5} fill="#ffffff" />}
+                <circle cx={5} cy={0} r={1.5} fill="#ffffff" />
               </g>
             );
           const lift = matrix ? SHIP_LIFT : 0;

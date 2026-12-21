@@ -15,7 +15,7 @@ import { Postcard } from '../postcard/Postcard';
 import type { TextStyle } from '../postcard/SlotNumber';
 import { ROUTE_BOX } from '../postcard/Route';
 import { gradientCss } from '../postcard/Background';
-import { pickLook, type PoolPick } from '../postcard/lookPool';
+import { pickLook, type PoolLook } from '../postcard/lookPool';
 import { GYM_PHOTOS, randomGymIndex } from '../postcard/gym';
 import { colorScale, type RouteColor } from '../postcard/routeColor';
 import { CAMERA_CENTER, DEFAULT_CAMERA, cameraDelta, clampCamera, keepCamera, twistDegrees, type Camera } from '../lib/camera';
@@ -28,12 +28,12 @@ import { TERRAIN_AUTO_M } from '../lib/dem';
 import { hillshade, reliefImage, shadeOverlay } from '../lib/relief';
 import { fitRoute } from '../lib/routePath';
 import { zoomRegion } from '../lib/zoomRegion';
-import { POSTCARD_DETAILED, POSTCARD_NAMED, loadAreaLayers, loadRegionLayers } from '../lib/vectorMap';
+import { POSTCARD_DETAILED, loadAreaLayers, loadRegionLayers } from '../lib/vectorMap';
 import { DATA, placeBox, resolveLayout, slotBox, slotMenu, swapSlot, type LayoutId, type Overrides, type Place, type SlotPick } from '../postcard/slots';
 import { THEMES, type ThemeId } from '../postcard/themes';
 import { DEFAULT_ACCENT } from '../postcard/themes/neon';
 import { decorateWorld, worldProps } from '../world/decorate';
-import { GENRES, genreDef, type Genre, type GenreId } from '../world/genres';
+import { genreDef, type Genre } from '../world/genres';
 import { hashSeed } from '../world/rng';
 import { DataModal } from './DataModal';
 import { PhotoEditor } from './PhotoEditor';
@@ -107,11 +107,11 @@ function previewColors(
 // Domyślne tło: mapa Dark albo Light wg motywu systemu. Bez trasy nie ma mapy: bieżnia dostaje zdjęcie bieżni, reszta gradient.
 export function initialLook(activity: Activity, shuffle = 0): Look {
   if (!fitRoute(activity.map.summary_polyline, ROUTE_BOX)) return activity.trainer ? 'gym' : 'gradient';
-  return lookFor(activity, shuffle).look;
+  return lookFor(activity, shuffle);
 }
 
 // Wygląd z puli dla biegu: stały dla tego biegu; Shuffle podbija seed i losuje inny.
-export const lookFor = (activity: Activity, shuffle = 0): PoolPick => pickLook(activity.id + shuffle * 7919, new Date(), !!activity.trainer);
+const lookFor = (activity: Activity, shuffle = 0): PoolLook => pickLook(activity.id + shuffle * 7919, !!activity.trainer);
 
 // Ikona przy przyciskach, które przełączają między dwoma stanami (etykieta = stan bieżący).
 const SwapIcon = () => (
@@ -201,9 +201,8 @@ export function PostcardScreen({
   const [mapDim, setMapDim] = useState(0);
   // Świat World (ADR 0013): ziarno z biegu, „New world” losuje inne (tylko w pamięci).
   const [worldSeed, setWorldSeed] = useState(() => hashSeed(activity.id));
-  const [worldGenre, setWorldGenre] = useState<GenreId>(() => lookFor(activity).genre ?? 'scifi');
   const [shuffle, setShuffle] = useState(0);
-  const [worldVariant, setWorldVariant] = useState('violet'); // kolor Sci-fi; inne gatunki go pomijają
+  const [worldVariant, setWorldVariant] = useState('violet'); // kolor Sci-fi
   const [terrainPick, setTerrainPick] = useState<boolean | null>(null); // null = automatycznie z przewyższenia
   const [layoutId, setLayoutId] = useState<LayoutId>('classic');
   const [overrides, setOverrides] = useState<Partial<Record<LayoutId, Overrides>>>({});
@@ -240,18 +239,14 @@ export function PostcardScreen({
   // World (ADR 0013): prawdziwa mapa w stylu gatunku, więc ten sam tor kafelków co Map (bez terenu).
   const isWorld = look === 'world' && fit !== null;
   const hasMap = isMap || isWorld;
-  const genre = genreDef(worldGenre, worldVariant);
+  const genre = genreDef('scifi', worldVariant);
   const worldTheme = genre.theme;
   // World maluje trasę po swojemu (kolor, filtr), więc sekcja Route jest ukryta, a jej ustawienia nie działają.
   const routeStyleEff: RouteColor = isWorld ? 'theme' : routeColor;
   // 3D liczy się na płaskiej projekcji trasy, więc bez niej przycisk nie ma sensu.
   const has3d = !!streams?.altitude && fit !== null;
-  // Ilustrowane mapy (Fantasy, Post-apo) są tylko płaskie (Genre.flat).
-  const flatOnly = isWorld && genre.flat;
-  const is3d = view === '3d' && has3d && !flatOnly;
-  // Nazwy ulic tylko dla wstęgi Medieval; ostrzejsza mapa i tło ekranu ich nie dekodują.
-  const profile = isWorld && worldGenre === 'medieval' ? POSTCARD_NAMED : POSTCARD_DETAILED;
-  const map = useMapLayers(fit?.projection ?? null, SIZE, profile, hasMap);
+  const is3d = view === '3d' && has3d;
+  const map = useMapLayers(fit?.projection ?? null, SIZE, POSTCARD_DETAILED, hasMap);
   const mapMissing = hasMap && !map.layers;
   const mapLoading = hasMap && (!map.layers || map.loading);
   const [camera, setCamera] = useState<Camera>(DEFAULT_CAMERA);
@@ -373,23 +368,23 @@ export function PostcardScreen({
     if (viewSettled.zoom < 1.5) return (regionArea.current = nextBackdropArea(regionArea.current, CANVAS, viewSettled, matrix));
     return zoomRegion(viewSettled, matrix, SIZE, 0.15, UNBOUNDED);
   }, [iso, terrainOn, terrain.loading, dem, hasMap, viewSettled, film]);
-  const zoomed = useRegionLayers(fit?.projection ?? null, region, profile, hasMap, film ? loadFilmLayers : undefined);
+  const zoomed = useRegionLayers(fit?.projection ?? null, region, POSTCARD_DETAILED, hasMap, film ? loadFilmLayers : undefined);
   const terrainLoading = terrainOn && terrain.loading;
   // Dekoracja World od obiektów warstw, więc klatki animacji i ruch kamery jej nie liczą od nowa.
   const worldMap = useMemo(
-    () => (isWorld && map.layers && fit ? decorateWorld(map.layers, fit.points, worldSeed, worldGenre, worldVariant) : undefined),
-    [isWorld, map.layers, fit, worldSeed, worldGenre, worldVariant],
+    () => (isWorld && map.layers && fit ? decorateWorld(map.layers, fit.points, worldSeed, 'scifi', worldVariant) : undefined),
+    [isWorld, map.layers, fit, worldSeed, worldVariant],
   );
   const worldRefined = useMemo(
     () =>
       isWorld && zoomed.refined && fit
-        ? { rect: zoomed.refined.rect, layers: decorateWorld(zoomed.refined.layers, fit.points, worldSeed, worldGenre, worldVariant) }
+        ? { rect: zoomed.refined.rect, layers: decorateWorld(zoomed.refined.layers, fit.points, worldSeed, 'scifi', worldVariant) }
         : undefined,
-    [isWorld, zoomed.refined, fit, worldSeed, worldGenre, worldVariant],
+    [isWorld, zoomed.refined, fit, worldSeed, worldVariant],
   );
   const vehicles = useMemo(
-    () => (isWorld && map.layers && fit ? worldProps(map.layers, fit.points, worldSeed, worldGenre, worldVariant) : undefined),
-    [isWorld, map.layers, fit, worldSeed, worldGenre, worldVariant],
+    () => (isWorld && map.layers && fit ? worldProps(map.layers, fit.points, worldSeed, 'scifi', worldVariant) : undefined),
+    [isWorld, map.layers, fit, worldSeed, worldVariant],
   );
   // Punkt należy do zdjęcia, przy którym go kliknięto: po zmianie zdjęcia nie liczymy go na nowym ani przez jeden render.
   const cutout = usePersonCutout(photo, behind && look === 'photo', pickAt?.href === photo ? pickAt : null);
@@ -436,17 +431,13 @@ export function PostcardScreen({
     setWorldSeed(hashSeed(activity.id));
     setShuffle(0);
     setLook(initialLook(activity));
-    const p = lookFor(activity);
-    if (p.genre) setWorldGenre(p.genre);
   }, [activity]);
 
   // Shuffle: inny wygląd z tej samej puli, tylko na czas sesji.
   const shuffleLook = () => {
     const n = shuffle + 1;
     setShuffle(n);
-    const p = lookFor(activity, n);
-    choose(p.look);
-    if (p.genre) chooseWorldGenre(p.genre);
+    choose(lookFor(activity, n));
   };
 
   useEffect(() => {
@@ -619,11 +610,6 @@ export function PostcardScreen({
     if (value === 'world') setFont(genre.theme.font);
   };
 
-  const chooseWorldGenre = (id: GenreId) => {
-    setWorldGenre(id);
-    setFont(GENRES[id].theme.font);
-  };
-
   // Przy błędzie zostaje poprzednie zdjęcie i wygląd.
   const choosePhoto = (file: Blob) => {
     const n = ++photoReq.current;
@@ -674,7 +660,7 @@ export function PostcardScreen({
           route={fit.d}
           theme={isWorld ? worldTheme : (look as ThemeId)}
           accent={accent}
-          profile={profile}
+          profile={POSTCARD_DETAILED}
           camera={viewCam}
           moving={moving}
           settled={viewSettled}
@@ -682,7 +668,7 @@ export function PostcardScreen({
           terrain={terrainImage}
           points={fit.points}
           color={lineColor}
-          world={isWorld ? { seed: worldSeed, genre: worldGenre, variant: worldVariant } : undefined}
+          world={isWorld ? { seed: worldSeed, genre: 'scifi', variant: worldVariant } : undefined}
         />
       )}
       <div className="top-bar">
@@ -784,8 +770,6 @@ export function PostcardScreen({
               gymIndex={gymIndex}
               onGymIndex={setGymIndex}
               photoBusy={photoBusy}
-              worldGenre={worldGenre}
-              onWorldGenre={chooseWorldGenre}
               worldVariant={worldVariant}
               onWorldVariant={setWorldVariant}
               onNewWorld={() => setWorldSeed(Math.floor(Math.random() * 2 ** 32))}
@@ -854,7 +838,7 @@ export function PostcardScreen({
           <section className="panel-section" inert={exporting}>
               <h3 className="panel-heading">View</h3>
               <div className="toggle-row">
-                {fit && has3d && !flatOnly && (
+                {fit && has3d && (
                   <button
                     className="toggle"
                     title={is3d ? 'View: 3D. Switch to 2D' : 'View: 2D. Switch to 3D'}

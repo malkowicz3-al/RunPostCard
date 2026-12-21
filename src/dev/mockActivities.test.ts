@@ -28,8 +28,8 @@ describe('encodePolyline', () => {
 
   it('mock daje biegi z trasą, którą da się zdekodować', () => {
     const runs = mockActivities();
-    expect(runs).toHaveLength(41);
-    expect(new Set(runs.map((r) => r.id)).size).toBe(41);
+    expect(runs).toHaveLength(42);
+    expect(new Set(runs.map((r) => r.id)).size).toBe(42);
     for (const run of runs.filter((r) => r.map.summary_polyline)) {
       expect(decodePolyline(run.map.summary_polyline).length).toBeGreaterThan(10);
     }

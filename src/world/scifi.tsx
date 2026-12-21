@@ -207,7 +207,7 @@ export function scifiTheme(variant?: Variant): MapTheme {
         </>
       ),
       route: { stroke: variant?.route ?? '#ffe23f', width: 11, filter: 'url(#world-scifi-route)' },
-      // Gęsty rysunek pod liczbami: ciemna obwódka, jak w stylach świątecznych.
+      // Gęsty rysunek pod liczbami: ciemna obwódka.
       text: { color: t.text, filter: art && 'url(#world-scifi-halo)' },
       mark: 'white',
     }),

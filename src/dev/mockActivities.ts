@@ -38,10 +38,10 @@ const SHAPES = {
 const CENTER: [number, number] = [50.0647, 19.945];
 const POINTS = 80;
 
-function route(shape: keyof typeof SHAPES, center = CENTER): string {
+function route(shape: keyof typeof SHAPES, center = CENTER, span = 1): string {
   const points = Array.from({ length: POINTS }, (_, i) => {
     const [x, y] = SHAPES[shape](i / (POINTS - 1));
-    return [center[0] + y * 0.01, center[1] + x * 0.015] as [number, number];
+    return [center[0] + y * 0.01 * span, center[1] + x * 0.015 * span] as [number, number];
   });
   return encodePolyline(points);
 }
@@ -60,6 +60,7 @@ const RUNS: {
   sport?: string;
   trainer?: boolean; // bieżnia: bez GPS
   noRoute?: boolean;
+  span?: number; // ile razy większa trasa niż zwykle (ok. 2 km)
 }[] = [
   { name: 'Morning loop', shape: 'loop', km: 5.0, minutes: 27, hr: 152, elev: 32, cad: 86, date: '2026-11-10T07:12:00Z', type: 1 },
   { name: 'Intervals at the park', shape: 'zigzag', km: 8.2, minutes: 40, hr: 168, elev: 18, cad: 89, date: '2026-11-12T17:30:00Z', type: 3 },
@@ -94,6 +95,8 @@ const EXTRA: typeof RUNS = Array.from({ length: 33 }, (_, i) => {
 // Bieg na bieżni bez GPS (osobno, żeby nie przesuwać indeksów innych biegów w testach).
 const TREADMILL: typeof RUNS = [
   { name: 'Treadmill 10k', shape: 'loop', km: 10.0, minutes: 52, hr: 149, elev: 0, cad: 88, date: '2026-12-06T18:20:00Z', trainer: true, noRoute: true },
+  // Rozpiętość ok. 9 km: mapa w małej skali, budynki najmniejsze (szczegóły w pobranych plikach).
+  { name: 'Across the city', shape: 'line', km: 10.0, minutes: 55, hr: 151, elev: 40, cad: 86, date: '2026-12-08T07:30:00Z', span: 4.2 },
 ];
 
 export function mockActivities(): Activity[] {
@@ -115,7 +118,7 @@ export function mockActivities(): Activity[] {
       average_cadence: r.cad,
       start_date_local: r.date,
       trainer: r.trainer,
-      map: { summary_polyline: r.noRoute ? '' : route(r.shape, r.center) },
+      map: { summary_polyline: r.noRoute ? '' : route(r.shape, r.center, r.span) },
     };
   });
 }

@@ -1,5 +1,7 @@
 # 0013. Tło „World” na prawdziwej mapie (zastępuje 0012)
 
+> Nota (21 XII 2026, decyzja właściciela): World ma na razie tylko styl Sci-fi; pozostałe 8 stylów i kod tylko dla nich usunięte (są w historii gita).
+
 ## Kontekst
 Decyzja właściciela (20 XI 2026): „Jest prawdziwa mapa: mamy jej budynki, ulice, lasy, parki. Nowy świat ma ten sam szkielet co stary, tylko inny wygląd.” Generator miasta z ADR 0012 odpada. World korzysta z tych samych kafelków OpenFreeMap co tło Map i zmienia tylko ich wygląd: neon brył, szyldy, ulica trasy z krawężnikami, mgła i pojazdy.
 

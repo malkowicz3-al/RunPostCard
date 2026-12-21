@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { THEMES, type ThemeId } from '../postcard/themes';
 import { NEON_ACCENTS } from '../postcard/themes/neon';
-import { GENRES, GENRE_IDS, type GenreId } from '../world/genres';
+import { GENRES } from '../world/genres';
 import { gradientCss } from '../postcard/Background';
 import { GYM_PHOTOS } from '../postcard/gym';
 import { RouteThumb } from './RouteThumb';
@@ -14,7 +14,7 @@ const GYM_OPTIONS = GYM_PHOTOS.map((_, i) => ({ id: String(i), label: `Gym ${i +
 
 const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 const THEME_OPTIONS = THEME_IDS.map((id) => ({ id, label: THEMES[id].label }));
-const GENRE_OPTIONS = GENRE_IDS.map((id) => ({ id, label: GENRES[id].label }));
+const WORLD = GENRES.scifi; // jedyny styl World
 const isTheme = (look: Look): look is ThemeId => look in THEMES;
 
 export function LookPicker({
@@ -27,8 +27,6 @@ export function LookPicker({
   onPhotoFile,
   photoBusy,
   photoHref,
-  worldGenre,
-  onWorldGenre,
   worldVariant,
   onWorldVariant,
   onNewWorld,
@@ -46,8 +44,6 @@ export function LookPicker({
   onPhotoFile: (file: File) => void;
   photoBusy?: boolean;
   photoHref?: string;
-  worldGenre: GenreId;
-  onWorldGenre: (id: GenreId) => void;
   worldVariant: string;
   onWorldVariant: (id: string) => void;
   onNewWorld: () => void; // nowe ziarno świata
@@ -58,7 +54,6 @@ export function LookPicker({
   if (isTheme(look)) lastTheme.current = look;
   // Look 'gradient' (bez trasy albo po błędzie mapy) nie ma pozycji w liście, więc Select pokazuje pustą etykietę.
   const background: Background = isTheme(look) ? 'map' : look;
-  const genre = GENRES[worldGenre];
   const custom = !NEON_ACCENTS.some(([c]) => c === accent);
 
   const themeThumb = (id: ThemeId) => (
@@ -69,10 +64,10 @@ export function LookPicker({
     />
   );
 
-  // Miniatura bez mapy i dekoracji: tło i kolor trasy gatunku.
-  const worldThumb = (id: GenreId) => (
-    <span className="look-preview" style={{ background: GENRES[id].theme.style().background }}>
-      <RouteThumb polyline={polyline} style={null} route={GENRES[id].theme.render({}).route.stroke} />
+  // Miniatura bez mapy i dekoracji: tło i kolor trasy świata.
+  const worldThumb = () => (
+    <span className="look-preview" style={{ background: WORLD.theme.style().background }}>
+      <RouteThumb polyline={polyline} style={null} route={WORLD.theme.render({}).route.stroke} />
     </span>
   );
 
@@ -88,7 +83,7 @@ export function LookPicker({
 
   const backgroundPreview = (id: Background) => {
     if (id === 'map') return themeThumb(lastTheme.current);
-    if (id === 'world') return worldThumb(worldGenre);
+    if (id === 'world') return worldThumb();
     if (id === 'poster')
       return (
         <span className="look-preview" style={{ background: gradientCss() }}>
@@ -171,30 +166,18 @@ export function LookPicker({
         <section className="panel-section">
           <h3 className="panel-heading">World</h3>
           <Select
-            label="World style"
+            label="Color"
             className="look-select"
-            value={worldGenre}
-            options={GENRE_OPTIONS}
-            onChange={onWorldGenre}
-            preview={worldThumb}
+            value={worldVariant}
+            options={WORLD.variants.map(({ id, label }) => ({ id, label }))}
+            onChange={onWorldVariant}
+            preview={(id) => <span className="look-preview" style={{ background: WORLD.variants.find((v) => v.id === id)?.swatch }} />}
           />
-          {genre.variants && (
-            <Select
-              label="Color"
-              className="look-select"
-              value={worldVariant}
-              options={genre.variants.map(({ id, label }) => ({ id, label }))}
-              onChange={onWorldVariant}
-              preview={(id) => <span className="look-preview" style={{ background: genre.variants?.find((v) => v.id === id)?.swatch }} />}
-            />
-          )}
-          {genre.reseed && (
-            <div className="toggle-row">
-              <button className="toggle" onClick={onNewWorld}>
-                New world
-              </button>
-            </div>
-          )}
+          <div className="toggle-row">
+            <button className="toggle" onClick={onNewWorld}>
+              New world
+            </button>
+          </div>
         </section>
       )}
       {isTheme(look) && (
