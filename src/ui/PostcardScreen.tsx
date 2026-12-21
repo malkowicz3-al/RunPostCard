@@ -18,7 +18,7 @@ import { gradientCss } from '../postcard/Background';
 import { pickLook, type PoolLook } from '../postcard/lookPool';
 import { GYM_PHOTOS, randomGymIndex } from '../postcard/gym';
 import { colorScale, type RouteColor } from '../postcard/routeColor';
-import { CAMERA_CENTER, DEFAULT_CAMERA, cameraDelta, clampCamera, keepCamera, twistDegrees, type Camera } from '../lib/camera';
+import { CAMERA_CENTER, DEFAULT_CAMERA, applyCamera, cameraDelta, clampCamera, keepCamera, twistDegrees, type Camera } from '../lib/camera';
 import { backdropArea, nextBackdropArea, type LoadedArea } from '../lib/backdrop';
 import { DEFAULT_FONT, FONTS, loadFontCss, type FontId } from '../lib/fonts';
 import { NO_EDIT, loadPhoto, type PhotoEdit } from '../lib/photo';
@@ -28,7 +28,7 @@ import { TERRAIN_AUTO_M } from '../lib/dem';
 import { hillshade, reliefImage, shadeOverlay } from '../lib/relief';
 import { fitRoute } from '../lib/routePath';
 import { zoomRegion } from '../lib/zoomRegion';
-import { POSTCARD_DETAILED, loadAreaLayers, loadRegionLayers } from '../lib/vectorMap';
+import { DETAIL_TILES, POSTCARD_DETAILED, loadAreaLayers, loadDetailLayers, loadRegionLayers, splitSolids } from '../lib/vectorMap';
 import { DATA, placeBox, resolveLayout, slotBox, slotMenu, swapSlot, type LayoutId, type Overrides, type Place, type SlotPick } from '../postcard/slots';
 import { THEMES, type ThemeId } from '../postcard/themes';
 import { DEFAULT_ACCENT } from '../postcard/themes/neon';
@@ -37,7 +37,8 @@ import { genreDef, type Genre } from '../world/genres';
 import { hashSeed } from '../world/rng';
 import { DataModal } from './DataModal';
 import { PhotoEditor } from './PhotoEditor';
-import { ExportControls } from './ExportControls';
+import { BUILDING_EXAGGERATION } from '../postcard/Buildings3D';
+import { ExportControls, type Details } from './ExportControls';
 import { FollowPreview } from './FollowPreview';
 import { FontPicker } from './FontPicker';
 import { LayoutPicker } from './LayoutPicker';
@@ -65,6 +66,10 @@ const DEM_SQUARE: [number, number, number, number] = (() => {
   return [cx - r, cy - r, cx + r, cy + r];
 })();
 const UNBOUNDED: [number, number, number, number] = [-Infinity, -Infinity, Infinity, Infinity];
+
+// Budynki pliku: cała mapa 10 km (ok. 130 tys. obrysów); w 3D bryłami są największe, bo każda ma kilka ścian, reszta płasko.
+const DETAIL_BUILDINGS = { flat: 150000, solid: 15000 };
+const TALLEST_M = 250; // tak wysoki budynek stojący tuż pod dolną krawędzią karty jeszcze na nią wchodzi
 
 type Point = { x: number; y: number };
 
@@ -194,7 +199,7 @@ export function PostcardScreen({
   const [animated, setAnimated] = useState(false); // podgląd animacji rysowania
   const [motion, setMotion] = useState<'follow' | 'draw'>('follow'); // film: kamera za biegaczem albo rysowanie całej trasy
   // W trakcie eksportu karta musi zostać ta sama: wybór widoku i wyglądu zablokowany.
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState(false); // plik powstaje z karty z chwili kliknięcia, więc karta i wybory są wtedy zablokowane (inert)
   const [showRoute, setShowRoute] = useState(true);
   const [routeColor, setRouteColor] = useState<RouteColor>('theme');
   const [glow, setGlow] = useState(0);
@@ -594,6 +599,33 @@ export function PostcardScreen({
     glow: isWorld ? 0 : glow,
     mapDim: isWorld ? 0 : mapDim,
   }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, visible, showRoute, routeColor, person]);
+  // Mapa pobieranego pliku: najgęstsze kafelki tego, co widać na karcie (w filmie: na całym torze kamery). Zakrywa całą kartę,
+  // więc mapa bazowa jest pusta. 3D z terenem nie ma mapy wektorowej.
+  const prepareDetails = async (signal: AbortSignal): Promise<Details | null> => {
+    const matrix = iso?.matrix ?? IDENTITY;
+    const [a, b, c, d, e, f] = matrix;
+    const frames = film ? Math.ceil(film.seconds * 30) : 0;
+    const views = (film ? Array.from({ length: frames + 1 }, (_, i) => film.shot(i / frames).camera) : [viewCam]).map(
+      (cam) => ([x, y]: [number, number]) => applyCamera(cam, [a * x + c * y + e, b * x + d * y + f]),
+    );
+    if (iso) {
+      // Drugi kadr przesunięty w dół: podstawy wysokich budynków spod karty.
+      const rise = Math.min(0.15 * SIZE[1], TALLEST_M * iso.pxPerM * BUILDING_EXAGGERATION * viewCam.zoom);
+      const [card] = views;
+      views.push((p) => [card(p)[0], card(p)[1] - rise]);
+    }
+    const rect = film ? film.area : backdropArea(CANVAS, viewCam, iso ? 0.15 : 0.005, matrix);
+    const limit = matchMedia('(pointer: coarse)').matches ? DETAIL_TILES.touch : DETAIL_TILES.desktop;
+    const options = { limit, extrude: isWorld || is3d, maxBuildings: DETAIL_BUILDINGS.flat };
+    const layers = await loadDetailLayers(fit!.projection, { rect, views }, options, signal);
+    if (!layers) return null;
+    const drawn = isWorld ? decorateWorld(layers, fit!.points, worldSeed, 'scifi', worldVariant) : layers;
+    return {
+      map: { mpu: layers.mpu },
+      refined: { rect, layers: is3d ? splitSolids(drawn, DETAIL_BUILDINGS.solid) : drawn },
+      ...(isWorld && { props: worldProps(layers, fit!.points, worldSeed, 'scifi', worldVariant) }),
+    };
+  };
   const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} film={film} filmReady={!zoomed.loading} />;
 
   const currentSvg = () => previewRef.current?.querySelector('svg') ?? null;
@@ -677,15 +709,15 @@ export function PostcardScreen({
         </button>
         <h1 className="run-title">{activity.name}</h1>
         {fit && (
-          <button className="toggle" onClick={shuffleLook}>
+          <button className="toggle" inert={exporting} onClick={shuffleLook}>
             Shuffle
           </button>
         )}
-        <button className="toggle edit-toggle-head" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
+        <button className="toggle edit-toggle-head" inert={exporting} aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
           Edit layout
         </button>
         {editMode && (removed[layoutId]?.length ?? 0) > 0 && (
-          <button className="text-button" onClick={() => setRemoved((r) => ({ ...r, [layoutId]: [] }))}>
+          <button className="text-button" inert={exporting} onClick={() => setRemoved((r) => ({ ...r, [layoutId]: [] }))}>
             Restore fields
           </button>
         )}
@@ -695,6 +727,7 @@ export function PostcardScreen({
         <div
           className={`postcard-frame${look === 'transparent' ? ' checkerboard' : ''}${fit || editMode ? ' pannable' : ''}${pickArmed ? ' picking' : ''}`}
           ref={previewRef}
+          inert={exporting}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -752,7 +785,7 @@ export function PostcardScreen({
         </div>
         <StyleSheet
           fabExtra={
-            <button className="toggle edit-toggle-fab" aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
+            <button className="toggle edit-toggle-fab" inert={exporting} aria-pressed={editMode} onClick={() => setEditMode((m) => !m)}>
               Edit layout
             </button>
           }
@@ -777,7 +810,7 @@ export function PostcardScreen({
           </div>
           {photoError && <p className="error">Could not read this image. Try a JPEG or PNG.</p>}
           {look === 'photo' && (
-            <div className="toggle-row">
+            <div className="toggle-row" inert={exporting}>
               <label className="zoom-control">
                 Dim
                 <input
@@ -929,18 +962,21 @@ export function PostcardScreen({
               )}
             </section>
           )}
-          <div className="panel-pair">
+          <div className="panel-pair" inert={exporting}>
             <FontPicker font={font} onFont={setFont} />
             <LayoutPicker layout={layoutId} onLayout={setLayoutId} />
           </div>
-          <TextStyleToggles value={textStyle} onChange={setTextStyle} />
+          <div inert={exporting}>
+            <TextStyleToggles value={textStyle} onChange={setTextStyle} />
+          </div>
           <ExportControls
             name={`runpostcard-${activity.id}`}
-            frame={(p, part) =>
+            prepare={hasMap && !mapMissing && fit && !(is3d && terrainImage) ? prepareDetails : undefined}
+            frame={(p, part, details) =>
               film && part ? (
-                <Postcard {...postcardProps} camera={part === 'map' ? DEFAULT_CAMERA : film.final} shot={part === 'top' ? film.shot(p) : undefined} part={part} />
+                <Postcard {...postcardProps} {...details} camera={part === 'map' ? DEFAULT_CAMERA : film.final} shot={part === 'top' ? film.shot(p) : undefined} part={part} />
               ) : (
-                <Postcard {...postcardProps} progress={p} part={part} />
+                <Postcard {...postcardProps} {...details} progress={p} part={part} />
               )
             }
             layered

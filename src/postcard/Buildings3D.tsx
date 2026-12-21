@@ -5,7 +5,7 @@ import type { Building } from '../lib/vectorMap';
 import type { BuildingShape } from './mapStyle';
 
 // W skali pocztówki 20 m to tylko kilka px; podbicie niezależne od przewyższenia trasy.
-const BUILDING_EXAGGERATION = 1.5;
+export const BUILDING_EXAGGERATION = 1.5;
 // Okna, blanki, anteny i kondygnacje tylko dla brył szerszych niż DETAIL_PX i o ścianach wyższych niż DETAIL_WALL_PX
 // (px pocztówki przy zoomie 1; budynek bez render_height, 10 m, ma ok. 5,6 px).
 const DETAIL_PX = 12;
@@ -87,6 +87,7 @@ export const Buildings3D = memo(function Buildings3D({
   filter,
   shape = 'plain',
   accent,
+  thin = 1,
 }: {
   buildings: Building[];
   matrix: IsoRoute['matrix'];
@@ -96,6 +97,7 @@ export const Buildings3D = memo(function Buildings3D({
   filter?: string;
   shape?: BuildingShape;
   accent?: string; // neon okien i krawędzi dachu w wariancie tower
+  thin?: number; // lineScale: cieńsze linie na małych bryłach, dach tower przechodzi w kolor neonu
 }) {
   const markup = useMemo(() => {
     const s = pxPerM * BUILDING_EXAGGERATION;
@@ -156,10 +158,10 @@ export const Buildings3D = memo(function Buildings3D({
       let dd = '';
       for (const [i, j] of visible(pts))
         for (const z of zs) dd += `M${P(pts[i][0], pts[i][1], z)}L${P(pts[j][0], pts[j][1], z)}`;
-      return { d: dd, stroke, width: 0.8, opacity };
+      return { d: dd, stroke, width: 0.8 * thin, opacity };
     };
 
-    const key = [a, b, c, d, e, f, pxPerM, color, fill, shape, accent, tall].join();
+    const key = [a, b, c, d, e, f, pxPerM, color, fill, shape, accent, tall, thin].join();
     const build = (bld: Building): Solid => {
       const { ring, h, min, accent: own, sign } = bld;
       let x0 = Infinity, x1 = -Infinity, maxY = -Infinity;
@@ -174,7 +176,7 @@ export const Buildings3D = memo(function Buildings3D({
       const solid: Solid = { y: maxY + min * s, parts: [] };
       const box = (top = h) => {
         const pts = ring.map(([x, y]): [number, number, number] => [x, y, top]);
-        solid.parts.push(...prism(pts, min), { d: poly(pts), fill: roofFill });
+        solid.parts.push(...prism(pts, min), { d: poly(pts), fill: shape === 'tower' && own && thin < 1 ? mix(own, color, thin) : roofFill });
         return pts;
       };
       const g = shape === 'gabled' || shape === 'castle' ? gable(ring) : null;
@@ -231,7 +233,7 @@ export const Buildings3D = memo(function Buildings3D({
         if (shape === 'tower') {
           const glow = own ?? neon;
           if (detail) solid.parts.push(lines(pts, floors(min, h), glow, own ? 0.75 : 0.45));
-          solid.parts.push({ d: poly(pts), stroke: glow, width: 1, opacity: 0.85 });
+          solid.parts.push({ d: poly(pts), stroke: glow, width: thin, opacity: 0.85 });
           if (sign && own && detail) {
             // Szyld na najdłuższej widocznej ścianie: środkowe 50% krawędzi, od 55% do 85% wysokości.
             const [i, j] = visible(pts).reduce((u, v) => (edge(v) > edge(u) ? v : u), [0, 0, false]);
@@ -241,13 +243,13 @@ export const Buildings3D = memo(function Buildings3D({
               const at = (t: number): Pt => [ax + (bx - ax) * t, ay + (by - ay) * t];
               const [z0, z1] = [min + (h - min) * 0.55, min + (h - min) * 0.85];
               const d = `M${P(...at(0.25), z0)}L${P(...at(0.75), z0)}L${P(...at(0.75), z1)}L${P(...at(0.25), z1)}Z`;
-              solid.parts.push({ d, fill: own, opacity: 0.9 }, { d, stroke: mix(own, '#ffffff', 0.6), width: 1 });
+              solid.parts.push({ d, fill: own, opacity: 0.9 }, { d, stroke: mix(own, '#ffffff', 0.6), width: thin });
             }
           }
           if (detail && h >= tall && h - min >= ANTENNA_M) {
             const cx = ring.reduce((sum, [x]) => sum + x, 0) / ring.length;
             const cy = ring.reduce((sum, [, y]) => sum + y, 0) / ring.length;
-            solid.parts.push({ d: `M${P(cx, cy, h)}L${P(cx, cy, h + Math.max(8, (h - min) * 0.25))}`, stroke: glow, width: 1.2 });
+            solid.parts.push({ d: `M${P(cx, cy, h)}L${P(cx, cy, h + Math.max(8, (h - min) * 0.25))}`, stroke: glow, width: 1.2 * thin });
           }
         }
       }
@@ -261,7 +263,7 @@ export const Buildings3D = memo(function Buildings3D({
       return solid;
     });
     return out.sort((u, v) => u.y - v.y).map((sol) => sol.parts.map(partSvg).join('')).join('');
-  }, [buildings, a, b, c, d, e, f, pxPerM, color, fill, shape, accent]);
+  }, [buildings, a, b, c, d, e, f, pxPerM, color, fill, shape, accent, thin]);
 
   // Jeden gotowy tekst zamiast tysięcy elementów Reacta: wejście w 3D z ~15 tys. ścian było przez to ok. 2x wolniejsze.
   return <g filter={filter} dangerouslySetInnerHTML={{ __html: markup }} />;

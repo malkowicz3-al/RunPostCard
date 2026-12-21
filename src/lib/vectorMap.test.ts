@@ -6,10 +6,12 @@ import {
   buildMapLayers,
   loadMapLayers,
   loadAreaLayers,
+  loadDetailLayers,
   loadRegionLayers,
   loadTile,
   loadTileJson,
   parseTileJson,
+  splitSolids,
   BASE_KEYS,
   MAP_KEYS,
   MAX_BUILDINGS,
@@ -249,6 +251,21 @@ describe('buildMapLayers', () => {
     for (let i = 0; i < 10; i++) expect(buildings).toContainEqual(expect.objectContaining({ ring: square(100 + i * 50, 100, 5)[0].map(({ x, y }) => [x, y]) }));
   });
 
+  it('plik (detail): budynek 1,4 x 1,4 jedn. nie znika, limit zostawia największe także poza płótnem', () => {
+    const profile = { ...POSTCARD_DETAILED, precision: 0.1, minBuildingArea: 0, detail: true, maxBuildings: 1 };
+    const small = feature({ layer: 'building', type: 3, geometry: square(10, 10, 1.4) });
+    expect(buildMapLayers([small], SIZE, profile).building).toBe('M10 10L11.4 10L11.4 11.4L10 11.4Z');
+    const big = feature({ layer: 'building', type: 3, geometry: square(1500, 0, 9) });
+    expect(buildMapLayers([small, big], SIZE, profile, [0, 0, 2000, 1000]).buildings![0].ring[0]).toEqual([1500, 0]);
+  });
+
+  it('splitSolids: budynki ponad limit brył zostają płasko, żaden nie ginie i żaden się nie powtarza', () => {
+    const buildings = [3, 2, 1].map((h) => ({ ring: [[h, 0], [h, 1], [0, 1]] as [number, number][], h, min: 0 }));
+    const { buildings: solid, flat } = splitSolids({ buildings }, 2);
+    expect([solid, flat]).toEqual([buildings.slice(0, 2), buildings.slice(2)]);
+    expect(splitSolids({ buildings }, 3).flat).toBeUndefined();
+  });
+
   it('jeden string d na klucz', () => {
     const layers = buildMapLayers([feature({}), feature({ geometry: [[{ x: 0, y: 50 }, { x: 99, y: 50 }]] })], SIZE, POSTCARD);
     expect(layers.minor).toBe('M10 10L100 10M0 50L99 50');
@@ -445,6 +462,54 @@ describe('loadRegionLayers', () => {
     const layers = await loadRegionLayers(atZoom(10), SIZE, POSTCARD, region);
     expect(pbfCalls(fetchMock)).toBe(16);
     expect(layers?.water).toBeDefined();
+  });
+});
+
+describe('loadDetailLayers', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const atZoom = (z: number) => geoMercator().scale((1024 * 2 ** z) / (2 * Math.PI)).translate([540, 960]);
+  const area = { rect: [0, 0, 1080, 1920] as [number, number, number, number], views: [(p: [number, number]) => p] };
+  const options = { limit: 40, extrude: false };
+  const stub = (tile: (url: string, init?: RequestInit) => Promise<Response>) => {
+    const mock = vi.fn((url: string, init?: RequestInit) => (url.endsWith('.pbf') ? tile(url, init) : Promise.resolve(Response.json({ tiles: [OFM], maxzoom: 14 }))));
+    vi.stubGlobal('fetch', mock);
+    return () => mock.mock.calls.map(([url]) => url).filter((u) => u.endsWith('.pbf'));
+  };
+  const ok = async () => new Response(waterTile().slice().buffer as ArrayBuffer);
+
+  it('krótka trasa (mapa ma już z14): bez żadnego kafelka', async () => {
+    const urls = stub(ok);
+    expect(await loadDetailLayers(atZoom(14), area, options, new AbortController().signal)).toBeNull();
+    expect(urls()).toEqual([]);
+  });
+
+  it('najgęstsze kafelki w limicie, z mpu; jedna ponowna próba na kafelek', async () => {
+    const seen = new Set<string>();
+    const urls = stub(async (url) => (seen.has(url) ? ok() : (seen.add(url), new Response(null, { status: 500 }))));
+    const layers = await loadDetailLayers(atZoom(13), area, options, new AbortController().signal);
+    expect(layers?.water).toBeDefined();
+    expect(layers?.mpu).toBeGreaterThan(0);
+    expect(urls().every((u) => u.includes('/14/'))).toBe(true);
+    expect(urls()).toHaveLength(seen.size * 2);
+  });
+
+  it('kafelek nieudany dwa razy: błąd, a kolejka się zatrzymuje', async () => {
+    const urls = stub(async () => new Response(null, { status: 500 }));
+    await expect(loadDetailLayers(atZoom(12.6), area, options, new AbortController().signal)).rejects.toThrow('Could not load');
+    const count = urls().length;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(urls()).toHaveLength(count);
+  });
+
+  it('Cancel przerywa pobieranie bez ponownej próby', async () => {
+    const urls = stub((_, init) => new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason))));
+    const abort = new AbortController();
+    const pending = loadDetailLayers(atZoom(12.6), area, options, abort.signal);
+    await vi.waitFor(() => expect(urls()).toHaveLength(4));
+    abort.abort();
+    await expect(pending).rejects.toThrow();
+    expect(urls()).toHaveLength(4);
   });
 });
 

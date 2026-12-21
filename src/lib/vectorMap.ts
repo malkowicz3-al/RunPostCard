@@ -1,7 +1,7 @@
 import type { GeoProjection } from 'd3-geo';
 import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
-import { mapTiles, tileUrlFrom, tileZoom, type Rect, type Region, type Tile } from './mapTiles';
+import { detailTiles, mapTiles, metersPerUnit, tileUrlFrom, tileZoom, type DetailArea, type Rect, type Region, type Tile } from './mapTiles';
 
 // Wektorowe kafelki OpenFreeMap (schemat OpenMapTiles) -> jedna ścieżka SVG na warstwę (ADR 0004).
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
@@ -35,7 +35,9 @@ export type MapKey = (typeof MAP_KEYS)[number];
 // accent i sign ustawia tylko dekoracja World (decorateWorld): neon bryły i świecący szyld na ścianie.
 export type Building = { ring: [number, number][]; h: number; min: number; accent?: string; sign?: boolean };
 // buildings: bryły widoku 3D, tylko dla profilu z extrude (obok sklejonej warstwy building dla widoku płaskiego).
-export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[] };
+// flat: budynki ponad limit brył 3D, płasko na podłodze (splitSolids).
+// mpu: metry na jednostkę płótna, tylko w warstwach pobieranego pliku (lineScale); podgląd bez niego ma stałe grubości.
+export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[]; flat?: Building[]; mpu?: number };
 // Linie się obrysowuje, resztę (poligony) tylko wypełnia.
 export const LINE_KEYS: ReadonlySet<MapKey> = new Set([
   'waterway',
@@ -56,6 +58,7 @@ export type MapProfile = {
   minBuildingArea: number;
   extrude?: boolean;
   maxBuildings?: number; // domyślnie MAX_BUILDINGS
+  detail?: boolean; // plik: też najmniejsze budynki i odcinki, a limit brył wg wielkości (całe rect jest widoczne)
 };
 
 export const BASE_KEYS: MapKey[] = ['water', 'waterway', 'green', 'building', 'path', 'minor', 'mid', 'major'];
@@ -72,6 +75,12 @@ type Ring = [number, number][];
 
 const DEFAULT_HEIGHT_M = 10; // budynek bez render_height w kafelku
 export const MAX_BUILDINGS = 8000; // największe obrysy (podgląd ich nie rysuje)
+
+// 3D: najwyżej max brył (buildings idą od największych), pozostałe budynki płasko.
+export const splitSolids = (layers: MapLayers, max: number): MapLayers =>
+  layers.buildings && layers.buildings.length > max
+    ? { ...layers, buildings: layers.buildings.slice(0, max), flat: layers.buildings.slice(max) }
+    : layers;
 
 // type jak w MVT: 2 = linia, 3 = poligon.
 export type MapFeature = {
@@ -207,11 +216,11 @@ export function buildMapLayers(
       const [minX, minY, maxX, maxY] = boxOf(part);
       if (maxX < cx0 || minX > cx1 || maxY < cy0 || minY > cy1) continue;
       if (key === 'building' && (maxX - minX) * (maxY - minY) < profile.minBuildingArea) continue;
-      if (line && Math.hypot(maxX - minX, maxY - minY) < 1) continue;
+      if (line && !profile.detail && Math.hypot(maxX - minX, maxY - minY) < 1) continue;
       if (key === 'building' && profile.extrude && !f.hide3d) {
         const min = f.min ?? 0;
         const [x, y] = [(minX + maxX) / 2, (minY + maxY) / 2];
-        const on = x >= 0 && x <= width && y >= 0 && y <= height;
+        const on = !!profile.detail || (x >= 0 && x <= width && y >= 0 && y <= height);
         buildings.push({ ring: part[0], h: Math.max(min, f.h ?? DEFAULT_HEIGHT_M), min, area: (maxX - minX) * (maxY - minY), on });
       }
       const d = part.map((r) => 'M' + r.map(([x, y]) => `${x} ${y}`).join('L') + (line ? '' : 'Z')).join('');
@@ -369,16 +378,13 @@ export function cached<T>(
 
 const tileCache = new Map<string, Shared<VectorTile>>();
 
+const fetchTile = (url: string, signal?: AbortSignal): Promise<VectorTile> =>
+  queuedFetch(url, signal)
+    .then(gunzip)
+    .then((bytes) => new VectorTile(new PbfReader(bytes)));
+
 export function loadTile(url: string, signal?: AbortSignal): Promise<VectorTile> {
-  return cached(
-    tileCache,
-    url,
-    (shared) =>
-      queuedFetch(url, shared)
-        .then(gunzip)
-        .then((bytes) => new VectorTile(new PbfReader(bytes))),
-    signal,
-  );
+  return cached(tileCache, url, (shared) => fetchTile(url, shared), signal);
 }
 
 const SOURCE_LAYERS = ['water', 'waterway', 'park', 'landcover', 'landuse', 'aeroway', 'building', 'transportation'];
@@ -475,6 +481,41 @@ export async function loadAreaLayers(
     return layersFromTiles(template, tiles, size, coarser, rect, signal);
   }
   return null;
+}
+
+// Limit kafelków pliku: komputer z14 przy trasie 10 km (ok. 100), telefon z13. Nie mniej niż MAX_REGION_TILES, żeby plik nie był gorszy niż podgląd.
+export const DETAIL_TILES = { desktop: 130, touch: 55 };
+const DETAIL: MapProfile = { ...POSTCARD_DETAILED, precision: 0.1, minBuildingArea: 0, detail: true };
+
+// Warstwy pobieranego pliku w pełnej szczegółowości. null = mapa pocztówki już ma najgęstsze kafelki albo jest ich za dużo.
+// Bez cache (setki MB po zdekodowaniu); kafelek wczytany dla podglądu bierzemy z niego.
+export async function loadDetailLayers(
+  projection: GeoProjection,
+  area: DetailArea,
+  options: { limit: number; extrude: boolean; maxBuildings?: number },
+  signal: AbortSignal,
+): Promise<MapLayers | null> {
+  const { template, maxZoom } = await loadTileJson();
+  signal.throwIfAborted();
+  const tiles = detailTiles(projection, area, DETAIL.tileUnits, options.limit, maxZoom);
+  if (!tiles) return null;
+  const profile = { ...DETAIL, ...options };
+  // Po błędzie jednego kafelka pozostałe nie pobierają się dalej na darmo.
+  const failed = new AbortController();
+  const stop = AbortSignal.any([signal, failed.signal]);
+  const load = async (tile: Tile): Promise<MapFeature[]> => {
+    const url = tileUrlFrom(template, tile);
+    const hit = tileCache.get(url);
+    const vt = hit?.settled ? await hit.promise : await fetchTile(url, stop).catch(() => (stop.throwIfAborted(), fetchTile(url, stop)));
+    return tileFeatures(vt, profile).map((f) => ({ ...f, tile }));
+  };
+  try {
+    const perTile = await Promise.all(tiles.map(load));
+    return { ...buildMapLayers(perTile.flat(), [1080, 1920], profile, area.rect), mpu: metersPerUnit(projection) };
+  } catch (e) {
+    failed.abort();
+    throw e;
+  }
 }
 
 async function layersFromTiles(

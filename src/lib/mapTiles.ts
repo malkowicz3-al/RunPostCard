@@ -47,6 +47,32 @@ export function mapTiles(
   return tiles;
 }
 
+const EARTH_M = 6378137; // promień Web Mercator
+
+// Metry na jednostkę płótna przy środku pocztówki.
+export const metersPerUnit = (projection: GeoProjection): number =>
+  (EARTH_M * Math.cos((projection.invert!([540, 960])![1] * Math.PI) / 180)) / projection.scale();
+
+// Obszar pliku: prostokąt płótna i kadry (punkt płótna -> punkt karty 1080x1920), które go pokazują.
+export type DetailArea = { rect: Rect; views: ((p: [number, number]) => [number, number])[] };
+
+// Najgęstsze kafelki widoczne w kadrach, których jest najwyżej limit; null = nic gęstszego niż mapa pocztówki się nie mieści.
+export function detailTiles(projection: GeoProjection, { rect, views }: DetailArea, tileUnits: number, limit: number, maxZoom = 14): Tile[] | null {
+  const base = tileZoom(projection, tileUnits, maxZoom);
+  // Prostokąt obejmuje też rogi, których żaden kadr nie pokazuje (obrót, 3D, tor kamery): tych kafelków nie pobieramy.
+  const seen = ({ left, top, size }: Tile) =>
+    views.some((view) => {
+      const pts = ([[0, 0], [size, 0], [0, size], [size, size]] as const).map(([dx, dy]) => view([left + dx, top + dy]));
+      const [xs, ys] = [pts.map((p) => p[0]), pts.map((p) => p[1])];
+      return Math.max(...xs) > 0 && Math.min(...xs) < 1080 && Math.max(...ys) > 0 && Math.min(...ys) < 1920;
+    });
+  for (let z = maxZoom; z > base; z--) {
+    const tiles = mapTiles(projection, [1080, 1920], tileUnits, maxZoom, { k: 2 ** (z - base), rect }).filter(seen);
+    if (tiles.length <= limit) return tiles;
+  }
+  return null;
+}
+
 export function tileUrlFrom(template: string, { z, x, y }: Tile): string {
   return template.replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y));
 }

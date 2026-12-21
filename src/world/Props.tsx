@@ -37,7 +37,7 @@ export function Props({ props, matrix, layer }: { props: Prop[]; matrix?: IsoRou
           const [x, y, angle] = place(p);
           if (p.kind === 'car')
             return (
-              <g key={k} transform={`translate(${x} ${y}) rotate(${angle})`}>
+              <g key={k} transform={`translate(${x} ${y}) rotate(${angle})${p.scale < 1 ? ` scale(${p.scale})` : ''}`}>
                 <line x1={-16} y1={0} x2={-5} y2={0} stroke={look.trail} strokeWidth={2} strokeLinecap="round" opacity={0.7} />
                 <rect x={-5} y={-2} width={10} height={4} rx={2} fill={look.cars[k % look.cars.length]} />
                 <circle cx={5} cy={0} r={1.5} fill="#ffffff" />

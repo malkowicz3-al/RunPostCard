@@ -1,13 +1,14 @@
 import type { Building, MapLayers } from '../lib/vectorMap';
 import { genreDef, type Genre, type GenreId } from './genres';
+import { lineScale } from '../postcard/mapStyle';
 import type { Pt } from './grid';
 import { parseLines, routeIndex } from './geom';
 import { hashSeed, mulberry32 } from './rng';
 
 export { parseLines };
 
-// Pojazd w px płótna, kąt w stopniach; look z gatunku w wariancie (Props nie sięga do GENRES).
-export type Prop = { kind: 'car' | 'ship'; x: number; y: number; angle: number; genre: GenreId; look: Genre['props']['look'] };
+// Pojazd w px płótna, kąt w stopniach, scale auta jak grubość ulic; look z gatunku w wariancie (Props nie sięga do GENRES).
+export type Prop = { kind: 'car' | 'ship'; x: number; y: number; angle: number; scale: number; genre: GenreId; look: Genre['props']['look'] };
 
 const HALF_STREET = 17; // pół szerokości ulicy trasy (asfalt 28 px + krawężnik)
 const CAR_CORRIDOR = 34; // auta poza całą ulicą trasy
@@ -25,13 +26,14 @@ export function decorateWorld(layers: MapLayers, points: Pt[], seed: number, gen
   const major = points.length > 1 ? `M${points.map(fmt).join('L')}` : undefined;
   const mid = [layers.mid, layers.major].filter(Boolean).join('') || undefined;
   if (!layers.buildings) return { ...layers, major, mid };
-  const nearRoute = routeIndex(points, HALF_STREET);
+  const half = HALF_STREET * lineScale(layers.mpu);
+  const nearRoute = routeIndex(points, half);
   // Wierzchołki i punkty krawędzi co najwyżej co pół ulicy poza korytarzem, więc nic nie wchodzi na ulicę trasy
   // (także długa ściana hali, którą trasa przecina w połowie).
   const blocked = (ring: Pt[]) =>
     ring.some(([ax, ay], k) => {
       const [bx, by] = ring[(k + 1) % ring.length];
-      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / HALF_STREET));
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / half));
       for (let i = 0; i < n; i++) if (nearRoute(ax + ((bx - ax) * i) / n, ay + ((by - ay) * i) / n)) return true;
       return false;
     });
@@ -53,19 +55,20 @@ export function decorateWorld(layers: MapLayers, points: Pt[], seed: number, gen
 export function worldProps(layers: MapLayers, points: Pt[], seed: number, genre: GenreId, variant?: string): Prop[] {
   const { props } = genreDef(genre, variant);
   const { look } = props;
-  const nearRoute = routeIndex(points, CAR_CORRIDOR);
+  const scale = lineScale(layers.mpu);
+  const nearRoute = routeIndex(points, CAR_CORRIDOR * scale);
   const candidates: { car: Prop; key: number }[] = [];
   for (const line of [...parseLines(layers.minor), ...parseLines(layers.mid)])
     for (let k = 1; k < line.length; k++) {
       const [a, b] = [line[k - 1], line[k]];
-      if (!(Math.hypot(b[0] - a[0], b[1] - a[1]) >= MIN_SEG)) continue;
+      if (!(Math.hypot(b[0] - a[0], b[1] - a[1]) >= MIN_SEG * scale)) continue;
       const key = hashSeed(seed, genre, Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2));
       const t = mulberry32(key)();
       const [x, y] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       // Sprawdzamy samo auto, nie środek odcinka: długa prosta ulica może przecinać trasę.
       if (nearRoute(x, y)) continue;
       const angle = Math.round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI);
-      candidates.push({ car: { kind: 'car', x: Math.round(x), y: Math.round(y), angle, genre, look }, key });
+      candidates.push({ car: { kind: 'car', x: Math.round(x), y: Math.round(y), angle, scale, genre, look }, key });
     }
   const cars = candidates
     .sort((p, q) => p.key - q.key)
@@ -78,6 +81,7 @@ export function worldProps(layers: MapLayers, points: Pt[], seed: number, genre:
     x: Math.round(1080 * (SHIP_MARGIN + span * r())),
     y: Math.round(1920 * (SHIP_MARGIN + span * r())),
     angle: Math.round(r() * 360),
+    scale: 1,
     genre,
     look,
   }));

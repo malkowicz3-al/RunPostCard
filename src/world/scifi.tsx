@@ -1,5 +1,5 @@
 import { MapBackground } from '../postcard/MapBackground';
-import type { MapStyle } from '../postcard/mapStyle';
+import { lineScale, type MapStyle } from '../postcard/mapStyle';
 import { mix, shiftHue } from '../lib/color';
 import type { ReactNode } from 'react';
 import type { Rect } from '../lib/mapTiles';
@@ -11,6 +11,9 @@ import type { Variant } from './genres';
 import { outlines } from './outlines';
 
 const LINES = 'url(#world-scifi-lines)';
+// Od tego współczynnika grubości (lineScale) w dół budynki to samo wypełnienie kolorem akcentu, bez obrysu.
+const SOLID_SCALE = 0.3;
+export const solidity = (k: number) => Math.max(0, (k - SOLID_SCALE) / (1 - SOLID_SCALE)); // 1 = rysunek z obrysem, 0 = pełne
 
 // Warianty koloru. Pierwsze 5: obrót odcienia całej palety (liczony raz, nie filtr). Kolejne 20: ręczne palety (palette),
 // z trasą w kontrastującym kolorze (route) i rodzajem rysunku (art, ART_BUILDINGS). Pierwszy wariant to bazowy Violet.
@@ -151,26 +154,28 @@ export function scifiTheme(variant?: Variant): MapTheme {
 
   // Scena bez <defs> (id są w render().scene); refined w Postcard rysuje ją we własnym prostokącie.
   function floor(layers: MapLayers, rect?: Rect): ReactNode {
+    const k = lineScale(layers.mpu);
+    const s = solidity(k);
     return (
       <>
         {/* building i major rysujemy niżej (obrysy z neonem, ulica trasy), więc każdy kształt tylko raz. */}
         <MapBackground layers={{ ...layers, building: layers.buildings ? undefined : layers.building, major: undefined }} style={STYLE} rect={rect} />
         {/* Jedna poświata na krawężnik i obrysy; asfalt po niej, więc z krawężnika zostają dwie linie. */}
         <g filter={LINES} strokeLinejoin="round" strokeLinecap="round">
-          {layers.major && <path d={layers.major} fill="none" stroke={t.curb} strokeWidth={34} opacity={0.7} />}
-          {/* W 3D Postcard zdejmuje building z podłogi (bryły stoją same), więc i bez płaskich obrysów. */}
-          {[...outlines(layers.building ? layers.buildings : undefined, t.building)].map(([color, d]) => (
+          {layers.major && <path d={layers.major} fill="none" stroke={t.curb} strokeWidth={34 * k} opacity={0.7} />}
+          {/* W 3D Postcard zdejmuje building z podłogi (bryły stoją same), więc i bez płaskich obrysów. flat: kolor jak dach bryły. */}
+          {[...outlines(layers.building ? (layers.flat ?? layers.buildings) : undefined, t.building)].map(([color, d]) => (
             <path
               key={color}
               d={d}
-              stroke={look.mono ? t.curb : color}
-              strokeWidth={look.line}
+              stroke={look.mono && !layers.flat ? t.curb : color}
+              strokeWidth={look.line * k * s}
               strokeOpacity={look.lineOpacity}
-              fill={look.mono ? 'none' : mix(color, t.building, look.fade)}
+              fill={layers.flat ? mix(color, t.building, k) : look.mono && k === 1 ? 'none' : mix(look.mono ? t.curb : color, t.building, look.fade * s)}
             />
           ))}
         </g>
-        {layers.major && <path d={layers.major} fill="none" stroke={t.road} strokeWidth={28} strokeLinejoin="round" strokeLinecap="round" />}
+        {layers.major && <path d={layers.major} fill="none" stroke={t.road} strokeWidth={28 * k} strokeLinejoin="round" strokeLinecap="round" />}
       </>
     );
   }
@@ -193,7 +198,7 @@ export function scifiTheme(variant?: Variant): MapTheme {
               <stop offset={1} stopColor={t.curb} stopOpacity={0.18} />
             </linearGradient>
             {art && <Outline id="world-scifi-halo" color={t.bg} radius={5} text />}
-            <Glow id="world-scifi-lines" blur={2.5} strong={false} />
+            <Glow id="world-scifi-lines" blur={2.5 * lineScale(layers.mpu)} strong={false} />
             <Glow id="world-scifi-route" blur={8} />
           </defs>
           {floor(layers)}

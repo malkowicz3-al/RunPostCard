@@ -12,6 +12,7 @@ import { MAP_ATTRIBUTION, type Building, type MapLayers } from '../lib/vectorMap
 import { Buildings3D } from './Buildings3D';
 import { Background } from './Background';
 import { MapBackground } from './MapBackground';
+import { buildingColor, lineScale } from './mapStyle';
 import { IsoRoute } from './IsoRoute';
 import { PhotoBackground } from './PhotoBackground';
 import { Route, ROUTE_BOX } from './Route';
@@ -115,9 +116,9 @@ export function Postcard({
   const showMap = background === 'map' && !!fit && !!map;
   const solid = !!iso && !draft;
   // Podgląd (draft): bez budynków, ścieżek i pojazdów, żeby kadrowanie było płynne także na telefonie.
-  // W 3D z bryłami podłoga bez płaskich budynków.
+  // W 3D z bryłami na podłodze są tylko budynki spoza limitu brył (flat).
   const floor = (l: MapLayers): MapLayers =>
-    draft ? { ...l, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: undefined } : l;
+    draft ? { ...l, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: l.flat?.map((b) => `M${b.ring.map(([x, y]) => `${x} ${y}`).join('L')}Z`).join('') } : l;
   const vehicles = draft ? undefined : props;
   // Mapa i jej fragment w useMemo: w klatkach animacji zmienia się tylko trasa i liczby, ciężka mapa zostaje tym samym elementem.
   const themeDef = typeof theme === 'string' ? THEMES[theme] : theme;
@@ -125,6 +126,7 @@ export function Postcard({
   const style = useMemo(() => themeDef.style({ accent }), [themeDef, accent]);
   // Część bez mapy ('top', 'overlay'): same definicje motywu (filtry trasy i liczb, wzory faktury), które normalnie są w scenie.
   const bareDefs = useMemo(() => (showMap && !showMapLayer ? themeDef.render({}, { accent }).scene : null), [showMap, showMapLayer, themeDef, accent]);
+  const thin = lineScale(refined?.layers.mpu);
   const relief = out ? terrain : undefined;
   // Bryły ze środkiem w ostrzejszym fragmencie biorą obrysy z niego, pozostałe z mapy bazowej.
   const buildings = useMemo((): Building[] | null => {
@@ -150,6 +152,7 @@ export function Postcard({
   const refinedMap = useMemo(
     () =>
       out &&
+      showMapLayer &&
       refined && (
         <>
           <defs>
@@ -171,7 +174,7 @@ export function Postcard({
           </g>
         </>
       ),
-    [out, refined, style, solid, draft, themeDef],
+    [out, showMapLayer, refined, style, solid, draft, themeDef],
   );
 
   const behind = background === 'photo' && !!photo && !!person;
@@ -330,11 +333,12 @@ export function Postcard({
                 buildings={buildings}
                 matrix={iso.matrix}
                 pxPerM={iso.pxPerM}
-                color={style.colors.building}
+                color={thin < 1 && style.buildings3d !== 'tower' ? buildingColor(style, thin) : style.colors.building}
                 fill={style.fills?.building}
                 filter={style.filters?.building}
                 shape={style.buildings3d}
                 accent={style.colors.mid}
+                thin={thin}
               />
             )}
             {out && !relief && vehicles && <Props props={vehicles} matrix={iso.matrix} layer="sky" />}

@@ -15,6 +15,16 @@ export function mix(a: string, b: string, t: number): string {
   return rgbToHex([0, 1, 2].map((i) => ca[i] + (cb[i] - ca[i]) * t) as [number, number, number]);
 }
 
+// Kontrast WCAG 2.x (1..21).
+export function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = hexToRgb(hex).map((c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 // Obrót odcienia w HSL; nasycenie i jasność (więc też najjaśniejszy i najciemniejszy kanał) bez zmian.
 export function shiftHue(hex: string, deg: number): string {
   const [r, g, b] = hexToRgb(hex);

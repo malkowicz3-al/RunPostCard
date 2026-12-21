@@ -1,6 +1,6 @@
 import { geoMercator } from 'd3-geo';
 import { describe, expect, it } from 'vitest';
-import { mapTiles, tileUrlFrom, tileZoom } from './mapTiles';
+import { detailTiles, mapTiles, metersPerUnit, tileUrlFrom, tileZoom, type DetailArea } from './mapTiles';
 
 // Projekcja, w której świat ma `world` jednostek, a punkt [lng, lat] trafia w (px, py).
 const projectionAt = (world: number, [lng, lat]: [number, number], [px, py]: [number, number]) => {
@@ -10,6 +10,31 @@ const projectionAt = (world: number, [lng, lat]: [number, number], [px, py]: [nu
 };
 
 const KRAKOW: [number, number] = [19.94, 50.06];
+
+describe('detailTiles', () => {
+  const card: DetailArea = { rect: [0, 0, 1080, 1920], views: [(p) => p] };
+  // Obwód Ziemi podzielony przez m/jedn. na szerokości Krakowa.
+  const at = (mpu: number) => projectionAt((40075016.7 * Math.cos((KRAKOW[1] * Math.PI) / 180)) / mpu, KRAKOW, [540, 960]);
+
+  it('10 m/jedn.: z14 na komputerze, z13 na telefonie, w limicie', () => {
+    expect(metersPerUnit(at(10))).toBeCloseTo(10, 1);
+    for (const [limit, z] of [[130, 14], [40, 13]]) {
+      const tiles = detailTiles(at(10), card, 1024, limit)!;
+      expect(tiles[0].z).toBe(z);
+      expect(tiles.length).toBeLessThanOrEqual(limit);
+    }
+  });
+
+  it('null: krótka trasa ma już z14, a na bardzo długiej limit nie pozwala na więcej niż dziś', () => {
+    expect(detailTiles(at(1.5), card, 1024, 130)).toBeNull();
+    expect(detailTiles(at(30), card, 1024, 4)).toBeNull();
+  });
+
+  it('kafelki prostokąta, których żaden kadr nie pokazuje, odpadają', () => {
+    const wide: DetailArea = { ...card, rect: [-2000, -2000, 3000, 4000] };
+    expect(detailTiles(at(10), wide, 1024, 1e4)).toHaveLength(detailTiles(at(10), card, 1024, 1e4)!.length);
+  });
+});
 
 describe('mapTiles', () => {
   it('zoom wynika ze skali i tileUnits, przycięty do maxZoom (domyślnie 14)', () => {

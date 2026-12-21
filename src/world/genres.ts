@@ -9,7 +9,6 @@ export type GenreId = 'scifi';
 export type Palette = { bg: string; building: string; curb: string; lane: string; water: string };
 export type Variant = { id: string; label: string; swatch: string; hue: number; route: string; palette?: Palette; art?: SciArt };
 export type Genre = {
-  label: string;
   theme: MapTheme;
   props: { cars: number; ships: number; look: { cars: string[]; trail: string; ship: string; engine: string } };
   accents: string[];
@@ -18,7 +17,6 @@ export type Genre = {
 
 export const GENRES: Record<GenreId, Genre> = {
   scifi: {
-    label: 'Sci-fi',
     theme: scifi,
     props: { cars: 48, ships: 6, look: { cars: ['#2ef2ff', '#ff2bd6'], trail: '#ff3fc8', ship: '#c8fbff', engine: '#ff3fc8' } },
     accents: ['#ff2bd6', '#2ef2ff', '#a45bff', '#5dff7a', '#ff8a3d'],

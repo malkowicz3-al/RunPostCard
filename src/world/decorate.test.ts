@@ -77,6 +77,7 @@ describe('decorateWorld', () => {
         if (x.sign) expect(x.h).toBeGreaterThanOrEqual(25);
       }
     }
+    expect(decorateWorld(LAYERS, points, 2, 'scifi').buildings!.some((b) => b.sign)).toBe(true);
   });
 });
 

@@ -13,7 +13,7 @@ import type { Rect } from '../lib/mapTiles';
 import { SlotNumber } from './SlotNumber';
 import { fitRoute } from '../lib/routePath';
 import { decorateWorld, worldProps } from '../world/decorate';
-import type { MapLayers } from '../lib/vectorMap';
+import { splitSolids, type MapLayers } from '../lib/vectorMap';
 
 const LAYERS = { water: 'M0 0L50 0L50 50Z', major: 'M0 100L500 100' };
 const hills = mockActivities().find((r) => r.name === 'Hill repeats')!;
@@ -488,6 +488,21 @@ describe('Postcard World Sci-fi', () => {
         expect(accents.filter((c) => svg.includes(`stroke="${c}"`)).length).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+
+  it('3D: budynki spoza limitu brył płasko na podłodze, w kolorze dachu bryły, bez dublowania', () => {
+    const outline = (b: { ring: [number, number][] }) => `M${b.ring.map(([x, y]) => `${x} ${y}`).join('L')}Z`;
+    const file = splitSolids({ ...decorated, mpu: 10 }, 10);
+    const rect: Rect = [0, 0, 1080, 1920];
+    const world = renderToStaticMarkup(<Postcard {...base} map={{ mpu: 10 }} view="3d" refined={{ rect, layers: file }} />);
+    const dark = renderToStaticMarkup(<Postcard {...base} map={{ mpu: 10 }} theme="dark" view="3d" refined={{ rect, layers: file }} />);
+    for (const svg of [world, dark]) {
+      for (const b of file.flat!) expect(svg.split(outline(b))).toHaveLength(2);
+      for (const b of file.buildings!) expect(svg).not.toContain(outline(b));
+    }
+    const flatOf = file.flat!.find((f) => file.buildings!.some((b) => b.accent === f.accent))!;
+    const fill = new RegExp(`${outline(flatOf)}[^>]* fill="(#[0-9a-f]{6})"`).exec(world)![1];
+    expect(world.match(/<path d="[^"]*" fill="#[0-9a-f]{6}"\/>/g)!.some((p) => p.includes(fill))).toBe(true);
   });
 
   it('fragment refined w stylu świata: ulica trasy w refined-clip', () => {

@@ -92,15 +92,15 @@ const EXTRA: typeof RUNS = Array.from({ length: 33 }, (_, i) => {
   };
 });
 
-// Bieg na bieżni bez GPS (osobno, żeby nie przesuwać indeksów innych biegów w testach).
-const TREADMILL: typeof RUNS = [
+// Biegi dopisane na końcu (bieżnia bez GPS, długa trasa), żeby nie przesuwać indeksów innych biegów w testach.
+const APPENDED: typeof RUNS = [
   { name: 'Treadmill 10k', shape: 'loop', km: 10.0, minutes: 52, hr: 149, elev: 0, cad: 88, date: '2026-12-06T18:20:00Z', trainer: true, noRoute: true },
   // Rozpiętość ok. 9 km: mapa w małej skali, budynki najmniejsze (szczegóły w pobranych plikach).
   { name: 'Across the city', shape: 'line', km: 10.0, minutes: 55, hr: 151, elev: 40, cad: 86, date: '2026-12-08T07:30:00Z', span: 4.2 },
 ];
 
 export function mockActivities(): Activity[] {
-  return [...RUNS, ...EXTRA, ...TREADMILL].map((r, i) => {
+  return [...RUNS, ...EXTRA, ...APPENDED].map((r, i) => {
     const speed = (r.km * 1000) / (r.minutes * 60);
     return {
       id: 1000000001 + i,
