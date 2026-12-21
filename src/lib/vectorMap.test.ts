@@ -238,6 +238,7 @@ describe('buildMapLayers', () => {
     const { buildings } = buildMapLayers(many, [1000, 1000], POSTCARD_DETAILED, [0, 0, 1000, 1000]);
     expect(buildings).toHaveLength(MAX_BUILDINGS);
     expect(buildings![0].ring[0]).toEqual([70, 0]);
+    expect(buildMapLayers(many, [1000, 1000], { ...POSTCARD_DETAILED, maxBuildings: 5 }, [0, 0, 1000, 1000]).buildings).toHaveLength(5);
   });
 
   it('extrude: on-canvas buildings not lost to off-canvas ones', () => {

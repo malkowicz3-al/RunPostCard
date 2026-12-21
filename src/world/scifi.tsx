@@ -9,12 +9,11 @@ import { Glow } from '../postcard/themes/neon';
 import { Outline, Overlay } from '../postcard/themes/texture';
 import type { Variant } from './genres';
 import { outlines } from './outlines';
-import { ArtDefs, ArtOverlay, artBuildings, artGround, ART_BUILDINGS, BASE_BUILDINGS, type SciArt } from './scifiArt';
 
 const LINES = 'url(#world-scifi-lines)';
 
 // Warianty koloru. Pierwsze 5: obrót odcienia całej palety (liczony raz, nie filtr). Kolejne 20: ręczne palety (palette),
-// z trasą w kontrastującym kolorze (route) i rodzajem rysunku (art, scifiArt.tsx). Pierwszy wariant to bazowy Violet.
+// z trasą w kontrastującym kolorze (route) i rodzajem rysunku (art, ART_BUILDINGS). Pierwszy wariant to bazowy Violet.
 export const SCIFI_VARIANTS: Variant[] = [
   { id: 'violet', label: 'Violet', swatch: '#a45bff', hue: 0, route: '#ffe23f' },
   { id: 'crimson', label: 'Crimson', swatch: '#ff2a3d', hue: 100, route: '#ffe23f' },
@@ -123,6 +122,18 @@ function tonesOf(variant?: Variant) {
   };
 }
 
+// Budynki płasko wg rodzaju rysunku (Variant.art). fade = ile koloru budynku w wypełnieniu (1 = bez akcentu); mono = sam kontur w jednym kolorze.
+export type SciArt = 'grid' | 'rain' | 'hologram' | 'circuit' | 'haze';
+type Look = { line: number; lineOpacity: number; fade: number; mono?: boolean };
+const BASE_BUILDINGS: Look = { line: 1.5, lineOpacity: 1, fade: 0.88 };
+const ART_BUILDINGS: Record<SciArt, Look> = {
+  grid: { line: 1.5, lineOpacity: 1, fade: 0.95 },
+  rain: { line: 1, lineOpacity: 0.3, fade: 0.96 }, // ciemne bloki
+  hologram: { line: 1.6, lineOpacity: 0.9, fade: 1, mono: true },
+  circuit: { line: 1, lineOpacity: 0.5, fade: 0.55 }, // pełne bloki, grubsze ulice
+  haze: { line: 0.8, lineOpacity: 0.4, fade: 0.35 }, // rozżarzone bryły
+};
+
 // Miasto przyszłości nocą w stylu cyberpunk: fiolet i granat, ulice magenta i cyjan z poświatą, neonowe obrysy brył,
 // różowo-cyjanowa mgła, ciepła żółta trasa po ulicy z neonowymi krawężnikami; szczegóły przygaszone.
 export function scifiTheme(variant?: Variant): MapTheme {
@@ -144,7 +155,6 @@ export function scifiTheme(variant?: Variant): MapTheme {
       <>
         {/* building i major rysujemy niżej (obrysy z neonem, ulica trasy), więc każdy kształt tylko raz. */}
         <MapBackground layers={{ ...layers, building: layers.buildings ? undefined : layers.building, major: undefined }} style={STYLE} rect={rect} />
-        {art && !layers.draft && artGround(art, layers, t)}
         {/* Jedna poświata na krawężnik i obrysy; asfalt po niej, więc z krawężnika zostają dwie linie. */}
         <g filter={LINES} strokeLinejoin="round" strokeLinecap="round">
           {layers.major && <path d={layers.major} fill="none" stroke={t.curb} strokeWidth={34} opacity={0.7} />}
@@ -160,7 +170,6 @@ export function scifiTheme(variant?: Variant): MapTheme {
             />
           ))}
         </g>
-        {art && !layers.draft && artBuildings(layers.building)}
         {layers.major && <path d={layers.major} fill="none" stroke={t.road} strokeWidth={28} strokeLinejoin="round" strokeLinecap="round" />}
       </>
     );
@@ -183,8 +192,7 @@ export function scifiTheme(variant?: Variant): MapTheme {
               <stop offset={0.5} stopColor={t.hazeMid} stopOpacity={0} />
               <stop offset={1} stopColor={t.curb} stopOpacity={0.18} />
             </linearGradient>
-            {art && <ArtDefs art={art} t={t} />}
-            {art && <Outline id="world-scifi-halo" color={t.bg} radius={5} />}
+            {art && <Outline id="world-scifi-halo" color={t.bg} radius={5} text />}
             <Glow id="world-scifi-lines" blur={2.5} strong={false} />
             <Glow id="world-scifi-route" blur={8} />
           </defs>
@@ -193,8 +201,9 @@ export function scifiTheme(variant?: Variant): MapTheme {
       ),
       overlay: (
         <>
-          {!art && <Overlay fill="url(#world-scifi-haze)" />}
-          {art ? <ArtOverlay art={art} /> : <Overlay fill="url(#world-scifi-grid)" />}
+          <Overlay fill="url(#world-scifi-haze)" />
+          {/* 20 nowych kolorów bez żadnych wzorków (decyzja właściciela). */}
+          {!art && <Overlay fill="url(#world-scifi-grid)" />}
         </>
       ),
       route: { stroke: variant?.route ?? '#ffe23f', width: 11, filter: 'url(#world-scifi-route)' },

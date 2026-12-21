@@ -74,15 +74,13 @@ describe('GENRES', () => {
     }
   });
 
-  it('Sci-fi: 5 rodzajów rysunku po 4 style; podgląd (draft) bez okien, latarni i drzew', () => {
+  it('Sci-fi: 5 rodzajów rysunku po 4 style; żadnych wzorków na karcie (decyzja właściciela)', () => {
     const arts = GENRES.scifi.variants!.flatMap((v) => v.art ?? []);
     expect(arts).toHaveLength(20);
     for (const a of new Set(arts)) expect(arts.filter((b) => b === a)).toHaveLength(4);
-    const layers = { mid: 'M0 5L10 5', green: 'M0 0L9 0L9 9Z', building: 'M0 0L9 0L9 9Z' };
-    const svg = (draft: boolean) => renderToStaticMarkup(<>{genreDef('scifi', 'neonlime').theme.render({ ...layers, draft }).scene}</>);
-    for (const part of ['windows', 'trees']) {
-      expect(svg(false)).toContain(`url(#world-scifi-${part})`);
-      expect(svg(true)).not.toContain(`url(#world-scifi-${part})`);
+    for (const v of GENRES.scifi.variants!.filter((v) => v.art)) {
+      const out = genreDef('scifi', v.id).theme.render({ mid: 'M0 5L10 5', green: 'M0 0L9 0L9 9Z', building: 'M0 0L9 0L9 9Z' });
+      expect(renderToStaticMarkup(<>{out.scene}{out.overlay}</>).match(/url\(#[\w-]+\)/g)!.filter((u) => !/lines|haze/.test(u))).toEqual([]);
     }
   });
 

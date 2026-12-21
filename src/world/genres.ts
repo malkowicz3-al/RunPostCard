@@ -8,8 +8,7 @@ import { fantasy } from './fantasy';
 import { medieval } from './medieval';
 import { newyear } from './newyear';
 import { postapo } from './postapo';
-import { SCIFI_VARIANTS, scifi, scifiTheme } from './scifi';
-import type { SciArt } from './scifiArt';
+import { SCIFI_VARIANTS, scifi, scifiTheme, type SciArt } from './scifi';
 import { valentine } from './valentine';
 
 // Gatunki świata na prawdziwej mapie (ADR 0013): motyw poza THEMES, kolory brył (neon albo dach; bez koloru trasy),

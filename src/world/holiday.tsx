@@ -90,7 +90,7 @@ export function holidayTheme(spec: HolidaySpec): MapTheme {
           <>
             <defs>
               <Outline id={`world-${id}-route`} color={spec.route.outline} radius={4} />
-              <Outline id={`world-${id}-text`} color={spec.halo} radius={4} />
+              <Outline id={`world-${id}-text`} color={spec.halo} radius={4} text />
               {spec.defs}
             </defs>
             {floor(layers)}

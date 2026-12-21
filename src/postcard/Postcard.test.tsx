@@ -7,7 +7,7 @@ import { Postcard } from './Postcard';
 import { GENRE_IDS, genreDef } from '../world/genres';
 import { THEMES, type ThemeId } from './themes';
 import { ROUTE_BOX } from './Route';
-import { CHARTS, DATA, defaultLayout, resolveLayout } from './slots';
+import { CHARTS, DATA, defaultLayout, followSlot, LAYOUTS, resolveLayout } from './slots';
 import { GRID_H, GRID_W } from '../lib/cutout';
 import type { Rect } from '../lib/mapTiles';
 import { SlotNumber } from './SlotNumber';
@@ -100,15 +100,24 @@ describe('Postcard 3D', () => {
       }
   });
 
-  it('film Follow: grubość trasy jak w kadrze końcowym, dystans i czas od razu, reszta danych z reveal', () => {
+  it('film Follow: grubość trasy jak w kadrze końcowym, jedno pole od razu, reszta z reveal', () => {
     const shot = { camera: { zoom: 2, x: 10, y: 20 }, progress: 0.5, reveal: 0, near: 1 };
     const base = { activity: hills, background: 'map' as const, map: LAYERS, theme: 'dark' as const, streams, part: 'top' as const };
     const width = (svg: string) => /stroke-width="([\d.]+)"/.exec(svg)![1];
     const film = renderToStaticMarkup(<Postcard {...base} shot={shot} />);
     expect(width(film)).toBe(width(renderToStaticMarkup(<Postcard {...base} progress={0.5} />)));
-    expect(film.match(/opacity="0"/g)!.length).toBeGreaterThan(0);
-    expect(film).toContain('DISTANCE');
+    expect(film.match(/opacity="0"/g)).toHaveLength(LAYOUTS.classic.items.length - 1);
     expect(renderToStaticMarkup(<Postcard {...base} shot={{ ...shot, reveal: 1 }} />)).not.toContain('opacity="0"');
+  });
+
+  it('film Follow: rośnie pole, które ma dane, także bez tętna i po podmianie danych', () => {
+    const pick = (items: typeof defaultLayout, s: typeof streams | null = streams) => followSlot(items, hills, s)!.slot;
+    expect(pick(defaultLayout).data).toBe('distance');
+    expect(pick(resolveLayout('paceHero')).data).toBe('distance'); // pierwsze jest tempo
+    expect(pick(resolveLayout('minimal', { main: { data: 'date', form: 'number' } })).data).toBe('date');
+    expect(pick(resolveLayout('stacked')).form).toBe('ecg');
+    const noHr = { ...hills, average_heartrate: undefined };
+    expect(followSlot(resolveLayout('stacked'), noHr, { ...streams, heartrate: undefined })!.slot.form).toBe('goal');
   });
 
   it('ostrzejsza mapa (3D i płasko): warstwa przycięta do prostokąta, id unikalne; bez niej brak', () => {

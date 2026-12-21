@@ -14,11 +14,10 @@ import {
   formatSteps,
   formatStopped,
 } from '../lib/format';
-import { DATA, type SlotData } from './slots';
+import { DATA, STATIC_TEXT, type SlotData } from './slots';
 
 // Średnie z pierwszych metrów skaczą; do 200 m pokazujemy wartość z pierwszych 200 m (stała, bez migotania).
 const HOLD_M = 200;
-const TEXT: SlotData[] = ['date', 'start', 'name', 'weekday', 'runtype'];
 
 // Ułamek > 0, żeby formatery z warunkiem „> 0” dawały 0 zamiast myślnika w pierwszej klatce.
 const tiny = (p: number) => Math.max(p, 1e-6);
@@ -54,7 +53,7 @@ export function liveValue(data: SlotData, a: Activity, streams: RunStreams | nul
   const final = DATA[data].value(a);
   if (p >= 1 || final === EMPTY) return final;
   p = Math.max(0, p);
-  if (TEXT.includes(data)) return final; // data, nazwa itd. bez animacji (decyzja właściciela)
+  if (STATIC_TEXT.includes(data)) return final;
 
   const d = streams?.distance ?? [];
   const total = d[d.length - 1];

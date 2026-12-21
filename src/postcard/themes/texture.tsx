@@ -5,6 +5,8 @@ import { hexToRgb } from '../../lib/color';
 // Obszar z zapasem poza płótnem: po przesunięciu kamery (i na podłodze 3D) mapa wychodzi poza 0..1080×1920,
 // a filtr ucina wszystko poza swoim obszarem. Przeglądarka i tak liczy filtr tylko w widocznej części.
 export const FILTER_AREA = { filterUnits: 'userSpaceOnUse', x: -3240, y: -3840, width: 7560, height: 9600 } as const;
+// Liczby leżą zawsze na płótnie, więc ich filtry bez zapasu (17x mniejszy obszar; przypuszczenie: telefon nie rysuje zbyt dużego, niesprawdzone).
+export const TEXT_AREA = { x: 0, y: 0, width: 1080, height: 1920 } as const;
 const CANVAS = { ...FILTER_AREA, colorInterpolationFilters: 'sRGB' } as const;
 
 // Ziarno: szum w kolorze color, krycie = slope·szum + offset (duży slope = progowanie, kropki druku).
@@ -101,9 +103,9 @@ export function Dots({ id, background, color, r, gap = 6 }: { id: string; backgr
 }
 
 // Obrys pod kreską (np. czarny kontur trasy komiksowej): pogrubiony kształt w kolorze color pod oryginałem.
-export function Outline({ id, color, radius }: { id: string; color: string; radius: number }) {
+export function Outline({ id, color, radius, text }: { id: string; color: string; radius: number; text?: boolean }) {
   return (
-    <filter id={id} {...CANVAS}>
+    <filter id={id} {...CANVAS} {...(text && TEXT_AREA)}>
       <feMorphology in="SourceAlpha" operator="dilate" radius={radius} result="wide" />
       <feFlood floodColor={color} />
       <feComposite operator="in" in2="wide" result="outline" />

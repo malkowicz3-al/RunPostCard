@@ -121,8 +121,12 @@ const SwapIcon = () => (
 );
 
 // Mapa całego obszaru filmu Follow: gęstsze kafelki, a gdy byłoby ich za dużo, poziom pocztówki. Stała referencja dla useRegionLayers.
-const loadFilmLayers: typeof loadRegionLayers = async (projection, size, profile, region, signal) =>
-  (await loadRegionLayers(projection, size, profile, region, signal)) ?? loadAreaLayers(projection, size, profile, region.rect, signal);
+// Limit brył 3D (8000) zostawiał obszar poza płótnem bez budynków w World.
+// shortcut: 30000 brył na cały film; gdy na telefonie zabraknie pamięci, zmniejszyć, a gdy zabraknie budynków, rysować je z layers.building
+const loadFilmLayers: typeof loadRegionLayers = async (projection, size, base, region, signal) => {
+  const profile = { ...base, maxBuildings: 30000 };
+  return (await loadRegionLayers(projection, size, profile, region, signal)) ?? loadAreaLayers(projection, size, profile, region.rect, signal);
+};
 
 // Podgląd z własnym stanem animacji: co klatkę renderuje się tylko pocztówka, nie cały panel.
 // Gdy jest obraz mapy (useBaseSnapshot), pocztówka rysuje nad nim tylko resztę (trasę, statystyki), a obraz dostaje

@@ -2,12 +2,12 @@ import { MapBackground } from '../MapBackground';
 import type { MapStyle } from '../mapStyle';
 import { hexToRgb, mix } from '../../lib/color';
 import type { MapTheme } from './index';
-import { FILTER_AREA } from './texture';
+import { FILTER_AREA, TEXT_AREA } from './texture';
 
 // Poświata: rozmyta kopia pod oryginałem. Obszar filtra = całe płótno, żeby blask nie był ucinany na bbox warstwy.
-export function Glow({ id, blur, strong = true }: { id: string; blur: number; strong?: boolean }) {
+export function Glow({ id, blur, strong = true, text }: { id: string; blur: number; strong?: boolean; text?: boolean }) {
   return (
-    <filter id={id} {...FILTER_AREA}>
+    <filter id={id} {...FILTER_AREA} {...(text && TEXT_AREA)}>
       <feGaussianBlur in="SourceGraphic" stdDeviation={blur} result="glow" />
       <feMerge>
         <feMergeNode in="glow" />
@@ -87,7 +87,7 @@ export const neon: MapTheme = {
           <Glow id="neon-water" blur={8} />
           <Glow id="neon-route" blur={10} />
           {/* Słabsza poświata: mocna rozmywała małe etykiety (TIME, PACE, data). */}
-          <Glow id="neon-text" blur={3} strong={false} />
+          <Glow id="neon-text" blur={3} strong={false} text />
         </defs>
         <MapBackground layers={layers} style={neonStyle(accent)} />
       </>

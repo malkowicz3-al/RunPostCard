@@ -24,6 +24,7 @@ describe('followFilm', () => {
       const film = followFilm(LOOP, final, 10000);
       expect(film.shot(0)).toEqual({ camera: final, progress: 0, reveal: 0, near: 0 });
       expect(film.shot(1)).toEqual({ camera: final, progress: 1, reveal: 1, near: 0 });
+      expect(film.shot(1 - 1 / film.seconds).reveal).toBe(1); // wszystkie dane widać co najmniej przez ostatnią sekundę
       const mid = film.shot(0.4);
       expect(mid.camera.zoom).toBeCloseTo(film.zoom);
       expect(mid.reveal).toBe(0);

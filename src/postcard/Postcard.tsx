@@ -20,7 +20,7 @@ import { RouteLegend } from './RouteLegend';
 import { StravaMark } from './StravaMark';
 import { SlotNumber, type TextStyle } from './SlotNumber';
 import { liveValue } from './liveValue';
-import { ALONG_ROUTE, DATA, chartFor, defaultLayout, fitted, placeTransform, type LayoutItem } from './slots';
+import { ALONG_ROUTE, DATA, chartFor, defaultLayout, fitted, followSlot, placeTransform, type LayoutItem } from './slots';
 import { THEMES, type MapTheme, type ThemeId } from './themes';
 import { Props } from '../world/Props';
 import type { Prop } from '../world/decorate';
@@ -117,7 +117,7 @@ export function Postcard({
   // Podgląd (draft): bez budynków (i ozdób World z nich), ścieżek i pojazdów, żeby kadrowanie było płynne także na telefonie.
   // W 3D z bryłami podłoga bez płaskich budynków.
   const floor = (l: MapLayers): MapLayers =>
-    draft ? { ...l, draft, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: undefined } : l;
+    draft ? { ...l, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: undefined } : l;
   const vehicles = draft ? undefined : props;
   // Mapa i jej fragment w useMemo: w klatkach animacji zmienia się tylko trasa i liczby, ciężka mapa zostaje tym samym elementem.
   const themeDef = typeof theme === 'string' ? THEMES[theme] : theme;
@@ -213,6 +213,8 @@ export function Postcard({
     const node = routeInner(part);
     return glow > 0 && node ? <g filter="url(#route-glow)">{node}</g> : node;
   };
+  // Follow: w trakcie rośnie jedno pole, pozostałe dochodzą na końcu (decyzja właściciela).
+  const liveSlot = shot && followSlot(layout, activity, streams);
   const slotNode = (item: LayoutItem) => {
     const value = DATA[item.slot.data].value(activity);
     const chart = chartFor(item, streams); // sprawdza box i streams
@@ -385,7 +387,7 @@ export function Postcard({
       <g color={text.color} filter={text.filter}>
         <g fontStyle={textStyle?.italic ? 'italic' : undefined} filter={textStyle?.shadow ? 'url(#text-shadow)' : undefined}>
           {layout.map((item) => (
-            <g key={item.slot.id} transform={placeTransform(item)} opacity={shot && !['distance', 'time'].includes(item.slot.data) ? shot.reveal : undefined}>
+            <g key={item.slot.id} transform={placeTransform(item)} opacity={shot && item !== liveSlot ? shot.reveal : undefined}>
               {slotNode(item)}
             </g>
           ))}

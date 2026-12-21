@@ -9,7 +9,7 @@ const S_PER_KM = 0.4;
 const IN_S = 0.8;
 const OUT_S = 1;
 const END_S = 1;
-const REVEAL_S = 0.4; // tyle z END_S zajmuje pojawienie się pozostałych danych
+const REVEAL_S = 0.5; // pozostałe dane pojawiają się na początku oddalenia, więc w całości widać je ok. 1,5 s
 const OVERLAP_S = 0.5; // bieg zaczyna się jeszcze w zbliżeniu i kończy już w oddaleniu: więcej czasu na trasę
 const RAMP = 0.15; // rozpęd i hamowanie biegacza (ułamek czasu biegu)
 // Krótki film i długa linia na ekranie = mniejsze zbliżenie, żeby mapa nie uciekała szybciej niż MAX_SPEED (px/s płótna).
@@ -29,7 +29,7 @@ const cruise = (t: number) => {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-// near: 0 = kadr końcowy, 1 = pełne zbliżenie; reveal: krycie danych innych niż dystans i czas.
+// near: 0 = kadr końcowy, 1 = pełne zbliżenie; reveal: krycie pól innych niż to, które rośnie (followSlot).
 export type Shot = { camera: Camera; progress: number; reveal: number; near: number };
 export type FollowFilm = { seconds: number; zoom: number; final: Camera; area: Rect; shot: (t: number) => Shot };
 
@@ -58,7 +58,7 @@ export function followFilm(points: [number, number][], final: Camera, meters: nu
     const s = clamp(t, 0, 1) * seconds;
     const k = easeInOutCubic(clamp(Math.min(s / IN_S, (seconds - END_S - s) / OUT_S), 0, 1));
     const progress = cruise(clamp((s - start) / run, 0, 1));
-    const reveal = clamp((s - (seconds - END_S)) / REVEAL_S, 0, 1);
+    const reveal = clamp((s - (seconds - END_S - OUT_S)) / REVEAL_S, 0, 1);
     if (k <= 0) return { camera: final, progress, reveal, near: 0 };
     // Biegacz płynnie dojeżdża na ekranie ze swojego miejsca w kadrze końcowym na środek; zoom rośnie wykładniczo (równe tempo dla oka).
     const target = at(progress);

@@ -37,9 +37,8 @@ export type MapKey = (typeof MAP_KEYS)[number];
 export type Building = { ring: [number, number][]; h: number; min: number; accent?: string; sign?: boolean; festive?: 'gift' | 'tree' | 'egg' | 'bunny' };
 // buildings: bryły widoku 3D, tylko dla profilu z extrude (obok sklejonej warstwy building dla widoku płaskiego).
 // streets: nazwane ulice (transportation_name) w px płótna, tylko dla profilu z names (wstęga Medieval).
-// draft: podgląd na ekranie, motyw pomija drobne ozdoby (okna, latarnie).
 export type Street = { name: string; line: [number, number][] };
-export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[]; streets?: Street[]; draft?: boolean };
+export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[]; streets?: Street[] };
 // Linie się obrysowuje, resztę (poligony) tylko wypełnia.
 export const LINE_KEYS: ReadonlySet<MapKey> = new Set([
   'waterway',
@@ -60,6 +59,7 @@ export type MapProfile = {
   minBuildingArea: number;
   extrude?: boolean;
   names?: boolean;
+  maxBuildings?: number; // domyślnie MAX_BUILDINGS
 };
 
 export const BASE_KEYS: MapKey[] = ['water', 'waterway', 'green', 'building', 'path', 'minor', 'mid', 'major'];
@@ -245,7 +245,7 @@ export function buildMapLayers(
     // Najpierw bryły ze środkiem na płótnie, żeby duże obrysy z zapasu clip ich nie wypierały.
     // shortcut: limit MAX_BUILDINGS brył; przy mocno przesuniętej kamerze widoczny obszar może leżeć poza płótnem, wtedy liczyć `on` wg widoku
     buildings.sort((a, b) => Number(b.on) - Number(a.on) || b.area - a.area);
-    layers.buildings = buildings.slice(0, MAX_BUILDINGS).map(({ ring, h, min }) => ({ ring, h, min }));
+    layers.buildings = buildings.slice(0, profile.maxBuildings ?? MAX_BUILDINGS).map(({ ring, h, min }) => ({ ring, h, min }));
   }
   return layers;
 }

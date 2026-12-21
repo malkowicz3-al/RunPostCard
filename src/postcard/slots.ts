@@ -15,6 +15,7 @@ import {
   speedHr,
 } from '../lib/chartData';
 import {
+  EMPTY,
   formatCadence,
   formatDate,
   formatDistanceKm,
@@ -211,10 +212,26 @@ export const CHARTS: Record<
 
 export const slotMenu = (s: Slot) => (s.form === 'number' ? DATA[s.data].menu : CHARTS[s.form].menu);
 
+export const STATIC_TEXT: SlotData[] = ['date', 'start', 'name', 'weekday', 'runtype']; // tekst bez animacji (decyzja właściciela)
 // Wykresy wzdłuż dystansu: w animacji odsłaniają się z trasą. Reszta (km, strefy, histogramy) stoi gotowa.
 export const ALONG_ROUTE: ReadonlySet<ChartForm> = new Set<ChartForm>([
   'area', 'line', 'speed', 'cadence', 'gain', 'spark', 'paceline', 'paceelev', 'skyline', 'ecg', 'pacestrip', 'pacing',
 ]);
+
+// Pole, które rośnie w trakcie filmu Follow: dystans, potem czas, inna liczba, wykres wzdłuż trasy, a w ostateczności pierwsze
+// pole, żeby żaden układ nie był w filmie pusty.
+export function followSlot(items: LayoutItem[], activity: Activity, streams: RunStreams | null | undefined): LayoutItem | undefined {
+  const number = (i: LayoutItem) => !chartFor(i, streams); // wykres bez danych rysuje się jako liczba
+  const filled = items.filter((i) => !number(i) || DATA[i.slot.data].value(activity) !== EMPTY);
+  return (
+    filled.find((i) => number(i) && i.slot.data === 'distance') ??
+    filled.find((i) => number(i) && i.slot.data === 'time') ??
+    filled.find((i) => number(i) && !STATIC_TEXT.includes(i.slot.data)) ??
+    filled.find((i) => ALONG_ROUTE.has(i.slot.form as ChartForm)) ??
+    filled[0] ??
+    items[0]
+  );
+}
 
 // Wykres do narysowania w slocie albo null (wtedy liczba tych samych danych).
 export function chartFor(item: LayoutItem, streams: RunStreams | null | undefined) {
