@@ -4,6 +4,8 @@ import { mockActivities, mockStreams } from '../dev/mockActivities';
 import { MAP_ATTRIBUTION } from '../lib/vectorMap';
 import { TERRAIN_ATTRIBUTION } from '../lib/dem';
 import { Postcard } from './Postcard';
+import { GENRE_IDS, genreDef } from '../world/genres';
+import { THEMES, type ThemeId } from './themes';
 import { ROUTE_BOX } from './Route';
 import { CHARTS, DATA, defaultLayout, resolveLayout } from './slots';
 import { GRID_H, GRID_W } from '../lib/cutout';
@@ -87,6 +89,26 @@ describe('Postcard 3D', () => {
       expect(under).not.toContain(MAP_ATTRIBUTION);
       for (const svg of [under, over]) for (const [, ref] of svg.matchAll(/url\(#([\w-]+)\)/g)) expect(svg).toContain(`id="${ref}"`);
     }
+  });
+
+  it('część bez mapy ma definicje filtrów motywu (trasa i liczby w wideo wyglądają jak na PNG)', () => {
+    for (const theme of [...(Object.keys(THEMES) as ThemeId[]), genreDef('scifi', 'hotpink').theme, ...GENRE_IDS.map((id) => genreDef(id).theme)])
+      for (const part of ['top', 'overlay'] as const) {
+        const svg = renderToStaticMarkup(<Postcard activity={hills} background="map" map={LAYERS} theme={theme} streams={streams} part={part} />);
+        for (const [, ref] of svg.matchAll(/url\(#([\w-]+)\)/g)) expect(svg).toContain(`id="${ref}"`);
+        expect(svg).not.toContain('M0 100L500 100');
+      }
+  });
+
+  it('film Follow: grubość trasy jak w kadrze końcowym, dystans i czas od razu, reszta danych z reveal', () => {
+    const shot = { camera: { zoom: 2, x: 10, y: 20 }, progress: 0.5, reveal: 0, near: 1 };
+    const base = { activity: hills, background: 'map' as const, map: LAYERS, theme: 'dark' as const, streams, part: 'top' as const };
+    const width = (svg: string) => /stroke-width="([\d.]+)"/.exec(svg)![1];
+    const film = renderToStaticMarkup(<Postcard {...base} shot={shot} />);
+    expect(width(film)).toBe(width(renderToStaticMarkup(<Postcard {...base} progress={0.5} />)));
+    expect(film.match(/opacity="0"/g)!.length).toBeGreaterThan(0);
+    expect(film).toContain('DISTANCE');
+    expect(renderToStaticMarkup(<Postcard {...base} shot={{ ...shot, reveal: 1 }} />)).not.toContain('opacity="0"');
   });
 
   it('ostrzejsza mapa (3D i płasko): warstwa przycięta do prostokąta, id unikalne; bez niej brak', () => {

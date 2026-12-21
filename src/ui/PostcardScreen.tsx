@@ -22,12 +22,13 @@ import { CAMERA_CENTER, DEFAULT_CAMERA, cameraDelta, clampCamera, keepCamera, tw
 import { backdropArea, nextBackdropArea, type LoadedArea } from '../lib/backdrop';
 import { DEFAULT_FONT, FONTS, loadFontCss, type FontId } from '../lib/fonts';
 import { NO_EDIT, loadPhoto, type PhotoEdit } from '../lib/photo';
+import { followFilm, type FollowFilm } from '../lib/follow';
 import { isoRoute } from '../lib/isoRoute';
 import { TERRAIN_AUTO_M } from '../lib/dem';
 import { hillshade, reliefImage, shadeOverlay } from '../lib/relief';
 import { fitRoute } from '../lib/routePath';
 import { zoomRegion } from '../lib/zoomRegion';
-import { POSTCARD_DETAILED, POSTCARD_NAMED } from '../lib/vectorMap';
+import { POSTCARD_DETAILED, POSTCARD_NAMED, loadAreaLayers, loadRegionLayers } from '../lib/vectorMap';
 import { DATA, placeBox, resolveLayout, slotBox, slotMenu, swapSlot, type LayoutId, type Overrides, type Place, type SlotPick } from '../postcard/slots';
 import { THEMES, type ThemeId } from '../postcard/themes';
 import { DEFAULT_ACCENT } from '../postcard/themes/neon';
@@ -37,18 +38,19 @@ import { hashSeed } from '../world/rng';
 import { DataModal } from './DataModal';
 import { PhotoEditor } from './PhotoEditor';
 import { ExportControls } from './ExportControls';
+import { FollowPreview } from './FollowPreview';
 import { FontPicker } from './FontPicker';
 import { LayoutPicker } from './LayoutPicker';
 import { LinePicker } from './LinePicker';
 import { LookPicker, type Look } from './LookPicker';
 import { MapBackdrop } from './MapBackdrop';
-import { useBaseSnapshot } from './useBaseSnapshot';
+import { useBaseSnapshot, type Snapshot } from './useBaseSnapshot';
 import { StyleSheet } from './StyleSheet';
 import { TextStyleToggles } from './TextStyleToggles';
 import { useMapLayers } from './useMapLayers';
 import { useRegionLayers } from './useRegionLayers';
 import { usePersonCutout } from './usePersonCutout';
-import { usePreviewProgress } from './usePreviewProgress';
+import { reducedMotion, usePreviewProgress } from './usePreviewProgress';
 import { useRunStreams } from './useRunStreams';
 import { toDataUrl, useTerrain } from './useTerrain';
 import { toggleView, type View } from './viewState';
@@ -118,12 +120,23 @@ const SwapIcon = () => (
   </svg>
 );
 
+// Mapa całego obszaru filmu Follow: gęstsze kafelki, a gdy byłoby ich za dużo, poziom pocztówki. Stała referencja dla useRegionLayers.
+const loadFilmLayers: typeof loadRegionLayers = async (projection, size, profile, region, signal) =>
+  (await loadRegionLayers(projection, size, profile, region, signal)) ?? loadAreaLayers(projection, size, profile, region.rect, signal);
+
 // Podgląd z własnym stanem animacji: co klatkę renderuje się tylko pocztówka, nie cały panel.
 // Gdy jest obraz mapy (useBaseSnapshot), pocztówka rysuje nad nim tylko resztę (trasę, statystyki), a obraz dostaje
 // przekształcenie od kamery z chwili zdjęcia do bieżącej.
-const PreviewCard = memo(function PreviewCard({ props, playing, still }: { props: Parameters<typeof Postcard>[0]; playing: boolean; still: boolean }) {
-  const progress = usePreviewProgress(playing);
+// film + filmReady: podgląd Follow; w trakcie kadrowania palcem i doczytywania mapy nieruchoma karta.
+const PreviewCard = memo(function PreviewCard({ props, playing, still, film, filmReady }: { props: Parameters<typeof Postcard>[0]; playing: boolean; still: boolean; film: FollowFilm | null; filmReady: boolean }) {
+  // Tutaj, nie w DrawPreview: obraz mapy przetrwa przełączenie z filmu na kadrowanie.
   const snap = useBaseSnapshot(props, still);
+  const draw = <DrawPreview props={props} snap={snap} playing={playing && !film} />;
+  return film && filmReady && playing && still && !reducedMotion() ? <FollowPreview props={props} film={film} fallback={draw} /> : draw;
+});
+
+function DrawPreview({ props, snap, playing }: { props: Parameters<typeof Postcard>[0]; snap: Snapshot | null; playing: boolean }) {
+  const progress = usePreviewProgress(playing);
   const card = <Postcard {...props} progress={progress} draft part={snap ? 'top' : undefined} />;
   if (!snap) return card;
   const [a, b, c, d, e, f] = cameraDelta(snap.camera, props.camera ?? DEFAULT_CAMERA);
@@ -138,7 +151,7 @@ const PreviewCard = memo(function PreviewCard({ props, playing, still }: { props
       {card}
     </>
   );
-});
+}
 
 export function PostcardScreen({
   activity,
@@ -175,6 +188,7 @@ export function PostcardScreen({
   const [mapFailed, setMapFailed] = useState(false);
   const [view, setView] = useState<View>('flat');
   const [animated, setAnimated] = useState(false); // podgląd animacji rysowania
+  const [motion, setMotion] = useState<'follow' | 'draw'>('follow'); // film: kamera za biegaczem albo rysowanie całej trasy
   // W trakcie eksportu karta musi zostać ta sama: wybór widoku i wyglądu zablokowany.
   const [exporting, setExporting] = useState(false);
   const [showRoute, setShowRoute] = useState(true);
@@ -331,9 +345,17 @@ export function PostcardScreen({
   const terrainImage = !isMap ? undefined : iso ? reliefImg : shadeImage;
   // Płasko: macierz jednostkowa, fragment może wyjść poza płótno (przesunięta kamera); przy zoomie < 1,5 tylko obszar
   // widocznej ramki na poziomie pocztówki (loadRegionLayers zwraca null, gdy cały mieści się na płótnie).
+  // Follow: tylko płaska mapa z trasą (decyzja właściciela), reszta zostaje przy rysowaniu.
+  // Trasa w jednym punkcie daje NaN w projekcji: wtedy też Draw.
+  const canFollow = hasMap && !mapMissing && !is3d && !!fit?.points.every((p) => p.every(Number.isFinite)) && (isWorld || showRoute);
+  const film = useMemo(
+    () => (animated && canFollow && motion === 'follow' ? followFilm(fit!.points, viewSettled, activity.distance) : null),
+    [animated, canFollow, motion, fit, viewSettled, activity.distance],
+  );
   const regionArea = useRef<LoadedArea | null>(null);
   const region = useMemo(() => {
     if (!hasMap) return null;
+    if (film) return { k: film.zoom, rect: film.area };
     // 3D z terenem: relief zastępuje podłogę wektorową, więc ostrzejszej mapy nie pobieramy.
     if (iso && terrainOn && (terrain.loading || dem)) return null;
     const matrix = iso?.matrix ?? IDENTITY;
@@ -346,8 +368,8 @@ export function PostcardScreen({
     // Małe przesunięcie w doczytanym obszarze zostawia go (bez nowego zapytania), jak w tle ekranu.
     if (viewSettled.zoom < 1.5) return (regionArea.current = nextBackdropArea(regionArea.current, CANVAS, viewSettled, matrix));
     return zoomRegion(viewSettled, matrix, SIZE, 0.15, UNBOUNDED);
-  }, [iso, terrainOn, terrain.loading, dem, hasMap, viewSettled]);
-  const zoomed = useRegionLayers(fit?.projection ?? null, region, profile, hasMap);
+  }, [iso, terrainOn, terrain.loading, dem, hasMap, viewSettled, film]);
+  const zoomed = useRegionLayers(fit?.projection ?? null, region, profile, hasMap, film ? loadFilmLayers : undefined);
   const terrainLoading = terrainOn && terrain.loading;
   // Dekoracja World od obiektów warstw, więc klatki animacji i ruch kamery jej nie liczą od nowa.
   const worldMap = useMemo(
@@ -577,7 +599,7 @@ export function PostcardScreen({
     glow: isWorld ? 0 : glow,
     mapDim: isWorld ? 0 : mapDim,
   }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, visible, showRoute, routeColor, person]);
-  const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} />;
+  const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} film={film} filmReady={!zoomed.loading} />;
 
   const currentSvg = () => previewRef.current?.querySelector('svg') ?? null;
 
@@ -848,6 +870,17 @@ export function PostcardScreen({
                   {animated ? 'Animated' : 'Still'}
                   <SwapIcon />
                 </button>
+                {animated && canFollow && (
+                  <button
+                    className="toggle"
+                    title={motion === 'follow' ? 'Film: Follow the runner. Switch to Draw' : 'Film: Draw the route. Switch to Follow'}
+                    aria-label={motion === 'follow' ? 'Film: Follow the runner. Switch to Draw' : 'Film: Draw the route. Switch to Follow'}
+                    onClick={() => setMotion(motion === 'follow' ? 'draw' : 'follow')}
+                  >
+                    {motion === 'follow' ? 'Follow' : 'Draw'}
+                    <SwapIcon />
+                  </button>
+                )}
                 {hasTerrain && (
                   <button className="toggle" aria-pressed={terrainOn} onClick={() => setTerrainPick(!terrainOn)}>
                     Terrain
@@ -915,10 +948,17 @@ export function PostcardScreen({
           <TextStyleToggles value={textStyle} onChange={setTextStyle} />
           <ExportControls
             name={`runpostcard-${activity.id}`}
-            frame={(p, part) => <Postcard {...postcardProps} progress={p} part={part} />}
+            frame={(p, part) =>
+              film && part ? (
+                <Postcard {...postcardProps} camera={part === 'map' ? DEFAULT_CAMERA : film.final} shot={part === 'top' ? film.shot(p) : undefined} part={part} />
+              ) : (
+                <Postcard {...postcardProps} progress={p} part={part} />
+              )
+            }
             layered
+            follow={film ?? undefined}
             resetKey={postcardProps}
-            disabled={loading || !fontReady}
+            disabled={loading || !fontReady || (!!film && moving)}
             onBusy={setExporting}
             mode={animated ? 'animation' : 'still'}
           />

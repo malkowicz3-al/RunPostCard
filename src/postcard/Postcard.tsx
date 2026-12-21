@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Activity, RunStreams } from '../strava/api';
-import { CAMERA_CENTER, DEFAULT_CAMERA, applyCamera, cameraTransform, type Camera } from '../lib/camera';
+import { CAMERA_CENTER, DEFAULT_CAMERA, applyCamera, cameraTransform, unapplyCamera, type Camera } from '../lib/camera';
 import { type Cutout } from '../lib/cutout';
+import type { Shot } from '../lib/follow';
 import { isoRoute, type IsoRoute as IsoData } from '../lib/isoRoute';
 import type { Rect } from '../lib/mapTiles';
 import { fitRoute } from '../lib/routePath';
@@ -31,6 +32,9 @@ export const terrainImage = ({ href, rect: [x0, y0, x1, y1] }: TerrainImage) => 
   <image href={href} x={x0} y={y0} width={x1 - x0} height={y1 - y0} preserveAspectRatio="none" />
 );
 
+// Części karty do składania wideo i podglądu. 'base' = tło i mapa z fakturą (stałe, rysowane raz), 'top' = reszta nad nim (trasa, osoba,
+// statystyki); film Follow dzieli 'base' na 'map' (jedzie z kamerą) i 'overlay' (faktura i przyciemnienie, stoją).
+export type PostcardPart = 'base' | 'top' | 'map' | 'overlay';
 export type PostcardBackground = 'gradient' | 'transparent' | 'map' | 'photo';
 // Podpis mapy pionowo przy prawej krawędzi: początek linii bazowej, tekst biegnie w górę.
 const ATTRIBUTION_AT: [number, number] = [1056, 1890];
@@ -55,7 +59,8 @@ export function Postcard({
   person,
   routeColor = 'theme',
   textStyle,
-  progress = 1,
+  progress: drawn = 1,
+  shot,
   glow = 0,
   mapDim = 0,
   props,
@@ -86,8 +91,10 @@ export function Postcard({
   mapDim?: number; // przyciemnienie mapy pod trasą 0..100; 0 = bez prostokąta
   props?: Prop[]; // pojazdy świata World: nad mapą i bryłami, pod trasą
   draft?: boolean; // podgląd na ekranie: bez budynków, ścieżek i pojazdów (płynne kadrowanie); eksport rysuje pełną mapę
-  part?: 'base' | 'top'; // wideo: 'base' = tło i mapa (stałe, rysowane raz), 'top' = reszta nad nim (trasa, osoba, statystyki); brak = całość
+  part?: PostcardPart; // brak = całość
+  shot?: Shot; // klatka filmu Follow (płasko, część 'top'); camera to wtedy kadr końcowy
 }) {
+  const progress = shot?.progress ?? drawn;
   // Jedna projekcja dla mapy i trasy („scena”).
   const polyline = activity.map.summary_polyline;
   const fit = useMemo(() => fitRoute(polyline, ROUTE_BOX), [polyline]);
@@ -95,8 +102,16 @@ export function Postcard({
     () => (view === '3d' && streams && fit ? (givenIso ?? isoRoute(streams, ROUTE_BOX, fit.projection)) : null),
     [view, streams, fit, givenIso],
   );
-  const showBase = part !== 'top';
-  const showTop = part !== 'base';
+  const showBase = !part || part === 'base';
+  const showMapLayer = showBase || part === 'map';
+  const showOverlay = showBase || part === 'overlay';
+  const showTop = !part || part === 'top';
+  // Follow: trasa przeliczona do kadru końcowego, więc linia, kreska i filtry motywu mają cały czas ten sam rozmiar na ekranie.
+  const line = useMemo(() => {
+    if (!fit || !shot || shot.camera === camera) return fit;
+    const points = fit.points.map((p) => unapplyCamera(camera, applyCamera(shot.camera, p)));
+    return { d: `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`, points };
+  }, [fit, shot, camera]);
   const showMap = background === 'map' && !!fit && !!map;
   const solid = !!iso && !draft;
   // Podgląd (draft): bez budynków (i ozdób World z nich), ścieżek i pojazdów, żeby kadrowanie było płynne także na telefonie.
@@ -108,6 +123,8 @@ export function Postcard({
   const themeDef = typeof theme === 'string' ? THEMES[theme] : theme;
   const out = useMemo(() => (showMap ? themeDef.render(floor(map!), { accent, font }) : null), [showMap, themeDef, map, solid, draft, accent, font]);
   const style = useMemo(() => themeDef.style({ accent }), [themeDef, accent]);
+  // Część bez mapy ('top', 'overlay'): same definicje motywu (filtry trasy i liczb, wzory faktury), które normalnie są w scenie.
+  const bareDefs = useMemo(() => (showMap && !showMapLayer ? themeDef.render({}, { accent, font }).scene : null), [showMap, showMapLayer, themeDef, accent, font]);
   const relief = out ? terrain : undefined;
   // Bryły ze środkiem w ostrzejszym fragmencie biorą obrysy z niego, pozostałe z mapy bazowej.
   const buildings = useMemo((): Building[] | null => {
@@ -191,7 +208,7 @@ export function Postcard({
         )
       : fit &&
         route &&
-        clipped(part, <g transform={cameraTransform(camera)}><Route {...out?.route} d={fit.d} zoom={camera.zoom} points={fit.points} color={lineColor} progress={progress} /></g>);
+        clipped(part, <g transform={cameraTransform(camera)}><Route {...out?.route} d={line!.d} zoom={camera.zoom} points={line!.points} color={lineColor} progress={progress} /></g>);
   const routeLayer = (part?: 'behind' | 'front') => {
     const node = routeInner(part);
     return glow > 0 && node ? <g filter="url(#route-glow)">{node}</g> : node;
@@ -253,6 +270,7 @@ export function Postcard({
       fontWeight={weight}
     >
       {fontCss && <style>{fontCss}</style>}
+      {bareDefs && <defs>{bareDefs}</defs>}
       {showBase && background === 'photo' && photo && <PhotoBackground {...photo} />}
       {behind && (
         <defs>
@@ -329,15 +347,19 @@ export function Postcard({
       ) : (
         <g>
           {/* Przesunięta kamera odsłania obszar poza płótnem, zanim dojdą kafelki: tło motywu zamiast pustki. */}
-          {showBase && (
+          {showMapLayer && (
           <>
-          {out && <rect width={1080} height={1920} fill={style.background} />}
+          {out && <rect {...(part === 'map' ? { x: -1080, y: -1920, width: 3240, height: 5760 } : { width: 1080, height: 1920 })} fill={style.background} />}
           <g transform={cameraTransform(camera)}>
             {out?.scene}
             {refinedMap}
             {relief && terrainImage(relief)}
             {out && vehicles && <Props props={vehicles} />}
           </g>
+          </>
+          )}
+          {showOverlay && (
+          <>
           {out?.overlay}
           {out && mapDim > 0 && <rect width={1080} height={1920} fill="#000" opacity={mapDim / 100} />}
           </>
@@ -363,7 +385,7 @@ export function Postcard({
       <g color={text.color} filter={text.filter}>
         <g fontStyle={textStyle?.italic ? 'italic' : undefined} filter={textStyle?.shadow ? 'url(#text-shadow)' : undefined}>
           {layout.map((item) => (
-            <g key={item.slot.id} transform={placeTransform(item)}>
+            <g key={item.slot.id} transform={placeTransform(item)} opacity={shot && !['distance', 'time'].includes(item.slot.data) ? shot.reveal : undefined}>
               {slotNode(item)}
             </g>
           ))}

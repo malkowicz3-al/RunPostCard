@@ -1,8 +1,10 @@
-// Ten sam SVG co podgląd, z jawnym rozmiarem 1080x1920.
-export function serialize(svg: SVGSVGElement): string {
+// Ten sam SVG co podgląd, z jawnym rozmiarem 1080x1920; area: inny wycinek płótna, w scale pikselach na jednostkę.
+export function serialize(svg: SVGSVGElement, area?: [number, number, number, number], scale = 1): string {
   const clone = svg.cloneNode(true) as SVGSVGElement;
-  clone.setAttribute('width', '1080');
-  clone.setAttribute('height', '1920');
+  const [x0, y0, x1, y1] = area ?? [0, 0, 1080, 1920];
+  if (area) clone.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  clone.setAttribute('width', String((x1 - x0) * scale));
+  clone.setAttribute('height', String((y1 - y0) * scale));
   return new XMLSerializer().serializeToString(clone);
 }
 

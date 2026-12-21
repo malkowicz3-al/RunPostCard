@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { download, pngBlob } from '../lib/exportPng';
+import type { FollowFilm } from '../lib/follow';
 import { canEncodeMp4, encodeMp4 } from '../lib/encodeVideo';
+import type { PostcardPart } from '../postcard/Postcard';
 
 // Karta renderowana poza ekranem (odłączony div): frameAt(p) zwraca SVG klatki z postępem p.
 export function offscreenFrames(render: (p: number) => ReactElement) {
@@ -32,14 +34,16 @@ export function ExportControls({
   onBusy,
   mode,
   layered,
+  follow,
 }: {
   name: string; // nazwa pliku bez rozszerzenia
-  frame: (p: number, part?: 'base' | 'top') => ReactElement; // part: tylko przy layered
+  frame: (p: number, part?: PostcardPart) => ReactElement; // part: tylko przy layered
   resetKey: unknown;
   disabled: boolean;
   onBusy?: (busy: boolean) => void; // MP4/GIF w trakcie
   mode: 'still' | 'animation'; // still: PNG; animation: MP4
   layered?: boolean; // wideo: stała część karty (frame(p, 'base')) rysowana raz, w klatkach tylko frame(p, 'top')
+  follow?: FollowFilm; // wideo jako film Follow (wymaga layered); frame dostaje dla 'top' czas filmu zamiast postępu
 }) {
   const [exportFailed, setExportFailed] = useState<string | null>(null); // format, którego nie udało się zrobić
   const [encoding, setEncoding] = useState<{ pct: number } | null>(null); // null = nie trwa
@@ -98,6 +102,8 @@ export function ExportControls({
   const downloadVideo = async () => {
     const frames = offscreenFrames((p) => frame(p, layered ? 'top' : undefined));
     const base = layered ? offscreenFrames((p) => frame(p, 'base')) : null;
+    const map = follow ? offscreenFrames((p) => frame(p, 'map')) : null;
+    const overlay = follow ? offscreenFrames((p) => frame(p, 'overlay')) : null;
     const abort = new AbortController();
     encodeAbort.current = abort;
     setExportFailed(null);
@@ -109,7 +115,7 @@ export function ExportControls({
       setEncoding((e) => (e && e.pct !== pct ? { pct } : e));
     };
     try {
-      const blob = await encodeMp4(frames.frameAt, { onProgress, signal: abort.signal, base: base?.frameAt });
+      const blob = await encodeMp4(frames.frameAt, { onProgress, signal: abort.signal, base: base?.frameAt, follow: follow && { film: follow, map: () => map!.frameAt(1), overlay: () => overlay!.frameAt(1) } });
       if (abort.signal.aborted) return; // Cancel w chwili domykania pliku
       save(new File([blob], `${name}.mp4`, { type: 'video/mp4' }));
     } catch {
@@ -117,6 +123,8 @@ export function ExportControls({
     } finally {
       frames.unmount();
       base?.unmount();
+      map?.unmount();
+      overlay?.unmount();
       if (encodeAbort.current === abort) {
         encodeAbort.current = null;
         setEncoding(null);
