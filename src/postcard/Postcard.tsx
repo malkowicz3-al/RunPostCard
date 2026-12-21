@@ -102,7 +102,7 @@ export function Postcard({
   // Podgląd (draft): bez budynków (i ozdób World z nich), ścieżek i pojazdów, żeby kadrowanie było płynne także na telefonie.
   // W 3D z bryłami podłoga bez płaskich budynków.
   const floor = (l: MapLayers): MapLayers =>
-    draft ? { ...l, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: undefined } : l;
+    draft ? { ...l, draft, building: undefined, buildings: undefined, path: undefined } : solid && l.buildings ? { ...l, building: undefined } : l;
   const vehicles = draft ? undefined : props;
   // Mapa i jej fragment w useMemo: w klatkach animacji zmienia się tylko trasa i liczby, ciężka mapa zostaje tym samym elementem.
   const themeDef = typeof theme === 'string' ? THEMES[theme] : theme;

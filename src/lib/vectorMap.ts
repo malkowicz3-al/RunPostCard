@@ -37,8 +37,9 @@ export type MapKey = (typeof MAP_KEYS)[number];
 export type Building = { ring: [number, number][]; h: number; min: number; accent?: string; sign?: boolean; festive?: 'gift' | 'tree' | 'egg' | 'bunny' };
 // buildings: bryły widoku 3D, tylko dla profilu z extrude (obok sklejonej warstwy building dla widoku płaskiego).
 // streets: nazwane ulice (transportation_name) w px płótna, tylko dla profilu z names (wstęga Medieval).
+// draft: podgląd na ekranie, motyw pomija drobne ozdoby (okna, latarnie).
 export type Street = { name: string; line: [number, number][] };
-export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[]; streets?: Street[] };
+export type MapLayers = Partial<Record<MapKey, string>> & { buildings?: Building[]; streets?: Street[]; draft?: boolean };
 // Linie się obrysowuje, resztę (poligony) tylko wypełnia.
 export const LINE_KEYS: ReadonlySet<MapKey> = new Set([
   'waterway',
@@ -76,7 +77,7 @@ export const THUMB: MapProfile = {
 type Ring = [number, number][];
 
 const DEFAULT_HEIGHT_M = 10; // budynek bez render_height w kafelku
-export const MAX_BUILDINGS = 8000; // największe obrysy (więcej budynków na mapie szczegółowej, podgląd ich nie rysuje)
+export const MAX_BUILDINGS = 8000; // największe obrysy (podgląd ich nie rysuje)
 
 // type jak w MVT: 2 = linia, 3 = poligon.
 export type MapFeature = {
@@ -96,14 +97,8 @@ export type MapFeature = {
 const ROAD: Record<string, MapKey> = {
   path: 'path',
   track: 'path',
-  footway: 'path',
-  cycleway: 'path',
-  pedestrian: 'path',
-  steps: 'path',
   minor: 'minor',
   service: 'minor',
-  unclassified: 'minor',
-  living_street: 'minor',
   secondary: 'mid',
   tertiary: 'mid',
   motorway: 'major',
@@ -138,7 +133,11 @@ const LANDUSE: Record<string, MapKey> = {
   garden: 'sport',
 };
 
-const LANDCOVER: Record<string, MapKey> = { wood: 'green', grass: 'green', scrub: 'green', wetland: 'green', farmland: 'field', sand: 'field', bare_rock: 'field' };
+// Klasy OpenMapTiles; drobniejsze rodzaje (footway, scrub, bare_rock) są tylko w subclass, więc nie ma ich tutaj.
+// Skały nie jako field: style ilustrowane rysują tam zaorane pola.
+const LANDCOVER: Record<string, MapKey> = { wood: 'green', grass: 'green', wetland: 'green', farmland: 'field', sand: 'field', rock: 'industrial' };
+// Linie poza drogami: molo jak ścieżka, kolejka linowa jak tor, prom przerywaną linią tunelu.
+const OTHER_LINES: Record<string, MapKey> = { pier: 'path', aerialway: 'rail', ferry: 'tunnel' };
 
 // Pusta lista = obiekt pomijany; most daje dwa klucze (droga + obwódka mostu).
 function classifyAll(f: Pick<MapFeature, 'layer' | 'type' | 'cls' | 'brunnel'>): MapKey[] {
@@ -159,7 +158,9 @@ function classifyAll(f: Pick<MapFeature, 'layer' | 'type' | 'cls' | 'brunnel'>):
     case 'building':
       return one(f.type === 3 && 'building');
     case 'transportation': {
+      if (f.type === 3) return one(f.cls === 'path' && 'civic'); // place i perony
       if (f.type !== 2) return [];
+      if (OTHER_LINES[f.cls]) return [OTHER_LINES[f.cls]];
       const key = f.cls === 'rail' || f.cls === 'transit' ? 'rail' : ROAD[f.cls];
       if (!key) return [];
       if (f.brunnel === 'tunnel') return one(key !== 'rail' && 'tunnel');
@@ -242,7 +243,7 @@ export function buildMapLayers(
   if (streets.length) layers.streets = streets;
   if (buildings.length) {
     // Najpierw bryły ze środkiem na płótnie, żeby duże obrysy z zapasu clip ich nie wypierały.
-    // shortcut: limit 5000 brył; przy mocno przesuniętej kamerze widoczny obszar może leżeć poza płótnem, wtedy liczyć `on` wg widoku
+    // shortcut: limit MAX_BUILDINGS brył; przy mocno przesuniętej kamerze widoczny obszar może leżeć poza płótnem, wtedy liczyć `on` wg widoku
     buildings.sort((a, b) => Number(b.on) - Number(a.on) || b.area - a.area);
     layers.buildings = buildings.slice(0, MAX_BUILDINGS).map(({ ring, h, min }) => ({ ring, h, min }));
   }

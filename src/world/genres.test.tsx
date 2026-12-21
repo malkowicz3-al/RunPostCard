@@ -59,7 +59,7 @@ describe('GENRES', () => {
 
   it('id w defs i url(#…) z prefiksem world-<gatunek>-', () => {
     for (const { id, theme } of all) {
-      const out = theme.render({ major: 'M0 0L10 10', mid: 'M0 5L10 5' });
+      const out = theme.render({ major: 'M0 0L10 10', mid: 'M0 5L10 5', water: 'M0 0L9 0L9 9Z', green: 'M0 0L9 0L9 9Z', building: 'M0 0L9 0L9 9Z' });
       const svg = renderToStaticMarkup(
         <svg>
           {out.scene}
@@ -69,7 +69,20 @@ describe('GENRES', () => {
       const ids = [...svg.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
       const refs = [...svg.matchAll(/url\(#([\w-]+)\)/g)].map((m) => m[1]);
       expect(ids.length).toBeGreaterThan(0);
+      for (const ref of [...refs, out.route.filter!.slice(5, -1), ...(out.text.filter ? [out.text.filter.slice(5, -1)] : [])]) expect(ids).toContain(ref);
       for (const ref of [...ids, ...refs, out.route.filter!.slice(5, -1)]) expect(ref).toMatch(new RegExp(`^world-${id}-`));
+    }
+  });
+
+  it('Sci-fi: 5 rodzajów rysunku po 4 style; podgląd (draft) bez okien, latarni i drzew', () => {
+    const arts = GENRES.scifi.variants!.flatMap((v) => v.art ?? []);
+    expect(arts).toHaveLength(20);
+    for (const a of new Set(arts)) expect(arts.filter((b) => b === a)).toHaveLength(4);
+    const layers = { mid: 'M0 5L10 5', green: 'M0 0L9 0L9 9Z', building: 'M0 0L9 0L9 9Z' };
+    const svg = (draft: boolean) => renderToStaticMarkup(<>{genreDef('scifi', 'neonlime').theme.render({ ...layers, draft }).scene}</>);
+    for (const part of ['windows', 'trees']) {
+      expect(svg(false)).toContain(`url(#world-scifi-${part})`);
+      expect(svg(true)).not.toContain(`url(#world-scifi-${part})`);
     }
   });
 

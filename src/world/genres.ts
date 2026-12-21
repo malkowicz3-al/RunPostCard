@@ -9,6 +9,7 @@ import { medieval } from './medieval';
 import { newyear } from './newyear';
 import { postapo } from './postapo';
 import { SCIFI_VARIANTS, scifi, scifiTheme } from './scifi';
+import type { SciArt } from './scifiArt';
 import { valentine } from './valentine';
 
 // Gatunki świata na prawdziwej mapie (ADR 0013): motyw poza THEMES, kolory brył (neon albo dach; bez koloru trasy),
@@ -16,9 +17,9 @@ import { valentine } from './valentine';
 // variants: warianty koloru (obrót odcienia palety); festive: obiekty świąteczne zamiast części brył w 3D;
 // festiveColors: ich kolory (accent obiektu), bez nich kolor z accents.
 export type GenreId = 'scifi' | 'fantasy' | 'postapo' | 'bright' | 'christmas' | 'newyear' | 'easter' | 'valentine' | 'medieval';
-// palette: ręczne kolory wariantu (bez obrotu odcienia); bez niej wariant obraca paletę o hue.
+// art: rodzaj rysunku Sci-fi. palette: ręczne kolory wariantu (bez obrotu odcienia); bez niej wariant obraca paletę o hue.
 export type Palette = { bg: string; building: string; curb: string; lane: string; water: string };
-export type Variant = { id: string; label: string; swatch: string; hue: number; route: string; palette?: Palette };
+export type Variant = { id: string; label: string; swatch: string; hue: number; route: string; palette?: Palette; art?: SciArt };
 export type Genre = {
   label: string;
   theme: MapTheme;
