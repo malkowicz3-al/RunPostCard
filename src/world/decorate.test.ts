@@ -57,6 +57,18 @@ describe('decorateWorld', () => {
     expect(d.building).toBe(d.buildings!.map((b) => `M${b.ring.map(([x, y]) => `${x} ${y}`).join('L')}Z`).join(''));
   });
 
+  it('wiele tras: osobne podścieżki bez łączników, ulice i auta omijają każdą, między nimi budynki zostają', () => {
+    const block = (x: number, y: number) => ({ ring: rect(x, y, 20, 20), h: 20, min: 0 });
+    const [a, b]: [number, number][][] = [[[0, 100], [1000, 100]], [[0, 1700], [1000, 1700]]];
+    const between = block(500, 900); // na linii łączącej koniec pierwszej z początkiem drugiej
+    const d = decorateWorld({ buildings: [block(300, 90), between, block(700, 1690)] }, [a, b], 1, 'scifi');
+    expect(d.major).toBe('M0 100L1000 100M0 1700L1000 1700');
+    expect(d.buildings!.map((x) => x.ring)).toEqual([between.ring]);
+    expect(decorateWorld(LAYERS, [points], 7, 'scifi')).toEqual(decorateWorld(LAYERS, points, 7, 'scifi'));
+    expect(worldProps(LAYERS, [points], 7, 'scifi')).toEqual(worldProps(LAYERS, points, 7, 'scifi'));
+    expect(decorateWorld(LAYERS, [], 7, 'scifi').major).toBeUndefined();
+  });
+
   it('duża bryła, której ścianę trasa przecina między wierzchołkami, znika', () => {
     // Trasa pionowa x = 500 przecina górną i dolną ścianę w 3/8 długości: 37,5 px od próbek co 1/4, daleko od wierzchołków.
     const route: [number, number][] = [[500, 0], [500, 1920]];

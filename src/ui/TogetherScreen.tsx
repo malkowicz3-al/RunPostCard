@@ -1,122 +1,109 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Activity } from '../strava/api';
-import { loadFontCss } from '../lib/fonts';
-import { POSTCARD_DETAILED } from '../lib/vectorMap';
-import { TogetherCard, nearRuns, togetherFit, type TogetherColors, type TogetherSync } from '../postcard/TogetherCard';
-import { THEMES, type ThemeId } from '../postcard/themes';
-import { DEFAULT_ACCENT } from '../postcard/themes/neon';
-import { ExportControls } from './ExportControls';
-import { StyleSheet } from './StyleSheet';
-import { RouteThumb } from './RouteThumb';
-import { Select } from './Select';
-import { useMapLayers } from './useMapLayers';
-import { usePreviewProgress } from './usePreviewProgress';
+import { buildCrowd, groupActivity } from '../lib/crowd';
+import { formatDateRange } from '../lib/format';
+import { inRange, latestWeek, needsPage, reachesBack, weekRange, type Range } from '../lib/week';
+import { MAX_RUNS, MAX_TOGETHER } from './ActivityList';
+import { PostcardScreen } from './PostcardScreen';
 
-const SIZE: [number, number] = [1080, 1920];
-const THEME_OPTIONS = (Object.keys(THEMES) as ThemeId[]).map((id) => ({ id, label: THEMES[id].label }));
+const iso = (t: number) => new Date(t).toISOString();
 
-// Together: płasko, wszystkie trasy na jednej mapie, żeby było widać, ile biegów i gdzie się powtarzają.
-export function TogetherScreen({ runs, heat = false, onBack }: { runs: Activity[]; heat?: boolean; onBack: () => void }) {
-  const [theme, setTheme] = useState<ThemeId>('dark');
-  const [colors, setColors] = useState<TogetherColors>(heat ? 'heat' : 'run');
-  const [sync, setSync] = useState<TogetherSync>('real');
-  const [playing, setPlaying] = useState(true);
-  const progress = usePreviewProgress(playing);
-  const [fontCss, setFontCss] = useState<{ id: string; css?: string }>();
-  const font = THEMES[theme].font;
-  const fontReady = fontCss?.id === font;
-  const near = useMemo(() => nearRuns(runs), [runs]);
-  const fit = useMemo(() => togetherFit(near.kept), [near]);
-  const map = useMapLayers(fit?.projection ?? null, SIZE, POSTCARD_DETAILED, true);
+// Bieżący rok pomijamy: pasek na telefonie jest wąski.
+export const weekLabel = ({ start, end }: Range, now: Date) => {
+  const label = formatDateRange(iso(start), iso(end - 1));
+  const year = ` ${now.getFullYear()}`;
+  return label.endsWith(year) && !label.slice(0, -year.length).includes(' 20') ? label.slice(0, -year.length) : label;
+};
 
+// Together: heat mapa wielu biegów na zwykłym ekranie pocztówki. week: runs to cała lista, a pokazujemy jeden tydzień.
+export function TogetherScreen({
+  runs,
+  week = false,
+  oldest,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+  onBack,
+}: {
+  runs: Activity[]; // od najnowszych
+  week?: boolean;
+  oldest?: string; // data najstarszej wczytanej aktywności, także innej niż bieg
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => Promise<boolean>; // następna strona listy; false = błąd
+  onBack: () => void;
+}) {
+  const [now] = useState(() => new Date());
+  const [offset, setOffset] = useState(() => latestWeek(runs, now, oldest));
+  const [failed, setFailed] = useState(false);
+  const range = useMemo(() => (week ? weekRange(now, offset) : undefined), [week, now, offset]);
+
+  const complete = !range || reachesBack(oldest, range);
+  const missing = !complete && hasMore;
+  const load = needsPage({ range, oldest, hasMore, failed, loading: loadingMore });
   useEffect(() => {
-    let cancelled = false;
-    loadFontCss(font).then((css) => !cancelled && setFontCss({ id: font, css }));
-    return () => {
-      cancelled = true;
-    };
-  }, [font]);
+    // Bez anulowania: loadingMore zmienia się w trakcie, a błąd musi zatrzymać kolejne próby.
+    if (load) onLoadMore?.().then((ok) => !ok && setFailed(true));
+    // runs: po każdej stronie lista jest nowa, więc brakujący tydzień doczytuje się dalej.
+  }, [load, runs]);
 
-  const cardProps = useMemo(
-    () => ({ runs: near.kept, map: map.layers, theme, accent: DEFAULT_ACCENT, font, fontCss: fontCss?.css, colors, sync }),
-    [near, map.layers, theme, font, fontCss?.css, colors, sync],
+  const { shown, found } = useMemo(() => {
+    const all = range ? runs.filter((r) => inRange(r, range)) : runs;
+    return { shown: [...all].sort((a, b) => b.start_date_local.localeCompare(a.start_date_local)).slice(0, MAX_TOGETHER), found: all.length };
+  }, [runs, range]);
+  // Po id, nie po tablicy: strona doczytana w tle nie resetuje kamery, mapy i gotowego pliku, gdy biegi są te same.
+  const { activity, crowd } = useMemo(
+    () => ({ activity: groupActivity(shown, range), crowd: buildCrowd(shown) }),
+    [shown.map((r) => r.id).join(), range],
   );
-  const loading = !map.layers || map.loading;
-  const toggle = <T extends string>(label: string, value: T, set: (v: T) => void, options: [T, string][]) => (
-    <div className="toggle-group" role="group" aria-label={label}>
-      {options.map(([id, text]) => (
-        <button key={id} className="toggle" aria-pressed={value === id} onClick={() => set(id)}>
-          {text}
-        </button>
-      ))}
-    </div>
-  );
+
+  const hints = [
+    found > MAX_TOGETHER && `Only the ${MAX_TOGETHER} latest of ${found} runs are included.`,
+    // Lista urwana na limicie: najstarszy tydzień może nie mieć wszystkich biegów.
+    !complete && !hasMore && runs.length >= MAX_RUNS && `Only your ${MAX_RUNS} latest runs are loaded, so this week may be incomplete.`,
+  ].filter(Boolean);
+  const move = (by: number) => {
+    setFailed(false);
+    setOffset(offset + by);
+  };
 
   return (
-    <div className="screen postcard-screen">
-      <div className="top-bar">
-        <button className="text-button" aria-label="Back to runs" onClick={onBack}>
-          ‹ Runs
-        </button>
-        <h1 className="run-title">{runs.length} runs together</h1>
-      </div>
-      <div className="postcard-layout">
-        <div className="postcard-frame">
-          <TogetherCard {...cardProps} progress={progress} />
-        </div>
-        <StyleSheet>
-          <section className="panel-section">
-            <h3 className="panel-heading">Map style</h3>
-            <Select
-              label="Map style"
-              className="look-select"
-              value={theme}
-              options={THEME_OPTIONS}
-              onChange={setTheme}
-              preview={(id) => (
-                <RouteThumb
-                  polyline={runs[0].map.summary_polyline}
-                  style={THEMES[id].style({ accent: DEFAULT_ACCENT })}
-                  route={THEMES[id].render({}, { accent: DEFAULT_ACCENT }).route.stroke}
-                />
-              )}
-            />
-            {near.hidden > 0 && (
-              <p className="panel-hint">
-                {near.hidden === 1 ? '1 run far away is hidden.' : `${near.hidden} runs far away are hidden.`}
-              </p>
-            )}
-          </section>
-          <section className="panel-section">
-            <h3 className="panel-heading">Lines</h3>
-            <div className="toggle-row">
-              {toggle('Colors', colors, setColors, [
-                ['run', 'Per run'],
-                ['heat', 'Heat'],
-              ])}
-            </div>
-            <div className="toggle-row">
-              Animation
-              <button className="toggle" aria-pressed={playing} onClick={() => setPlaying(!playing)}>
-                {playing ? 'Pause' : 'Play'}
+    <PostcardScreen
+      activity={activity}
+      group={{
+        crowd,
+        file: `runpostcard-together-${range ? iso(range.start).slice(0, 10) : activity.group!.count}`,
+        ready: !missing && activity.group!.count > 0,
+        nav: range && (
+          <>
+            <button className="text-button" aria-label="Previous week" disabled={!complete && !hasMore} onClick={() => move(-1)}>
+              ‹
+            </button>
+            <h1 className="run-title" aria-live="polite">
+              {weekLabel(range, now)}
+            </h1>
+            <button className="text-button" aria-label="Next week" disabled={offset >= 0} onClick={() => move(1)}>
+              ›
+            </button>
+          </>
+        ),
+        note:
+          missing && failed ? (
+            <>
+              Could not load older runs.
+              <button className="toggle" onClick={() => setFailed(false)}>
+                Try again
               </button>
-              {toggle('Animation timing', sync, setSync, [
-                ['real', 'Real time'],
-                ['together', 'Together'],
-              ])}
-            </div>
-          </section>
-          <ExportControls
-            name={`runpostcard-together-${runs.length}`}
-            frame={(p) => <TogetherCard {...cardProps} progress={p} />}
-            resetKey={cardProps}
-            disabled={loading || !fontReady}
-            mode="animation"
-          />
-          {map.failed && <p className="error">Could not load the map.</p>}
-        </StyleSheet>
-      </div>
-    </div>
+            </>
+          ) : missing ? (
+            'Loading runs…'
+          ) : activity.group!.count === 0 ? (
+            'No runs this week.'
+          ) : undefined,
+        hint: hints.join(' ') || undefined,
+      }}
+      onBack={onBack}
+      onSessionExpired={() => {}} // suma biegów nie pobiera strumieni
+    />
   );
 }
-

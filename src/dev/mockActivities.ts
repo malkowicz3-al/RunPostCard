@@ -1,5 +1,5 @@
 // Tylko dev (?mock=1): fałszywe biegi do podglądu listy i pocztówki. Dane są wymyślone.
-import type { Activity, Lap, RunStreams } from '../strava/api';
+import type { Activity, Lap, RunsPage, RunStreams } from '../strava/api';
 import { decodePolyline } from '../lib/polyline';
 
 // Koder Google encoded polyline (odwrotność src/lib/polyline.ts).
@@ -46,6 +46,40 @@ function route(shape: keyof typeof SHAPES, center = CENTER, span = 1): string {
   return encodePolyline(points);
 }
 
+// Przybliżone miejsca w Krakowie do biegów ze wspólnego startu (współrzędne na oko, trasa nie trzyma się dokładnie ulic).
+const PLACES = {
+  start: [50.0612, 19.9326],
+  philharmonic: [50.0592, 19.9335],
+  wawel: [50.0543, 19.9325],
+  debnicki: [50.0541, 19.929],
+  salwator: [50.0536, 19.9148],
+  bloniaEast: [50.0593, 19.9238],
+  bloniaSouth: [50.057, 19.9095],
+  bloniaWest: [50.0607, 19.9035],
+  bloniaNorth: [50.0626, 19.9138],
+  barbican: [50.0654, 19.9416],
+  mainPost: [50.0598, 19.9427],
+  skalka: [50.0478, 19.9372],
+  pilsudski: [50.0459, 19.944],
+  bernatka: [50.0465, 19.9476],
+  kotlarski: [50.0516, 19.9627],
+} satisfies Record<string, [number, number]>;
+
+// Trasa przez podane miejsca z punktem co ok. 40 m i drżeniem GPS kilku metrów, innym dla każdego biegu.
+function trace(via: (keyof typeof PLACES)[], seed: number): [number, number][] {
+  const points: [number, number][] = [];
+  via.slice(1).forEach((name, i) => {
+    const [a, b] = [PLACES[via[i]], PLACES[name]];
+    const n = Math.max(1, Math.round(haversine(a, b) / 40));
+    for (let k = i ? 1 : 0; k <= n; k++) {
+      const j = points.length;
+      const drift = (phase: number) => 4 * Math.sin(seed * 2.4 + phase + j / 9) + 2 * Math.sin(seed * 5.1 + phase * 3 + j * 1.7); // m
+      points.push([a[0] + ((b[0] - a[0]) * k) / n + drift(0) / 111000, a[1] + ((b[1] - a[1]) * k) / n + drift(2) / 71500]);
+    }
+  });
+  return points;
+}
+
 const RUNS: {
   name: string;
   shape: keyof typeof SHAPES;
@@ -60,6 +94,7 @@ const RUNS: {
   sport?: string;
   trainer?: boolean; // bieżnia: bez GPS
   noRoute?: boolean;
+  via?: (keyof typeof PLACES)[]; // trasa przez te miejsca zamiast kształtu; km z jej długości
   span?: number; // ile razy większa trasa niż zwykle (ok. 2 km)
 }[] = [
   { name: 'Morning loop', shape: 'loop', km: 5.0, minutes: 27, hr: 152, elev: 32, cad: 86, date: '2026-11-10T07:12:00Z', type: 1 },
@@ -97,7 +132,29 @@ const APPENDED: typeof RUNS = [
   { name: 'Treadmill 10k', shape: 'loop', km: 10.0, minutes: 52, hr: 149, elev: 0, cad: 88, date: '2026-12-06T18:20:00Z', trainer: true, noRoute: true },
   // Rozpiętość ok. 9 km: mapa w małej skali, budynki najmniejsze (szczegóły w pobranych plikach).
   { name: 'Across the city', shape: 'line', km: 10.0, minutes: 55, hr: 151, elev: 40, cad: 86, date: '2026-12-08T07:30:00Z', span: 4.2 },
+  // Tydzień 14-20 XII 2026 do heat mapy: ten sam start, częściowo te same ulice.
+  ...week(),
 ];
+
+function week(): typeof RUNS {
+  const blonia: (keyof typeof PLACES)[] = ['bloniaEast', 'bloniaSouth', 'bloniaWest', 'bloniaNorth', 'bloniaEast'];
+  const runs: [string, string, number, number | undefined, number, (keyof typeof PLACES)[], number?][] = [
+    ['Easy Błonia loop', '2026-12-14T06:40:00Z', 330, 139, 22, ['start', ...blonia, 'start']],
+    ['River and meadow', '2026-12-15T17:20:00Z', 312, 148, 31, ['start', 'philharmonic', 'wawel', 'debnicki', 'salwator', 'bloniaSouth', 'bloniaEast', 'start']],
+    ['Boulevards tempo', '2026-12-17T06:30:00Z', 284, 166, 27, ['start', 'philharmonic', 'wawel', 'skalka', 'pilsudski', 'bernatka', 'kotlarski', 'bernatka', 'pilsudski', 'skalka', 'wawel', 'philharmonic', 'start'], 3],
+    ['Planty shakeout', '2026-12-18T07:05:00Z', 345, undefined, 12, ['start', 'barbican', 'mainPost', 'wawel', 'philharmonic', 'start']],
+    ['Błonia, two laps', '2026-12-19T09:10:00Z', 305, 153, 38, ['start', ...blonia, ...blonia.slice(1), 'start']],
+    ['Sunday long run', '2026-12-20T08:30:00Z', 322, 146, 64, ['start', ...blonia.slice(0, 3), 'salwator', 'debnicki', 'wawel', 'skalka', 'pilsudski', 'bernatka', 'kotlarski', 'bernatka', 'pilsudski', 'skalka', 'wawel', 'philharmonic', 'start'], 2],
+  ];
+  return [
+    ...runs.map(([name, date, pace, hr, elev, via, type], i) => {
+      const points = trace(via, i + 1);
+      const km = Math.round(points.slice(1).reduce((s, p, k) => s + haversine(points[k], p), 0) / 10) / 100;
+      return { name, shape: 'loop' as const, km, minutes: (km * pace) / 60, hr, elev, cad: hr && 86, date, type, via };
+    }),
+    { name: 'Treadmill intervals', shape: 'loop', km: 7.0, minutes: 36, hr: 158, elev: 0, cad: 89, date: '2026-12-16T18:15:00Z', trainer: true, noRoute: true },
+  ];
+}
 
 export function mockActivities(): Activity[] {
   return [...RUNS, ...EXTRA, ...APPENDED].map((r, i) => {
@@ -108,8 +165,8 @@ export function mockActivities(): Activity[] {
       sport_type: r.sport ?? 'Run',
       workout_type: r.type ?? 0,
       distance: r.km * 1000,
-      moving_time: r.minutes * 60,
-      elapsed_time: r.minutes * 60 + 90,
+      moving_time: Math.round(r.minutes * 60),
+      elapsed_time: Math.round(r.minutes * 60) + 90,
       total_elevation_gain: r.elev,
       average_heartrate: r.hr,
       max_heartrate: r.hr && r.hr + 20,
@@ -118,16 +175,18 @@ export function mockActivities(): Activity[] {
       average_cadence: r.cad,
       start_date_local: r.date,
       trainer: r.trainer,
-      map: { summary_polyline: r.noRoute ? '' : route(r.shape, r.center, r.span) },
+      map: { summary_polyline: r.noRoute ? '' : r.via ? encodePolyline(trace(r.via, i)) : route(r.shape, r.center, r.span) },
     };
   });
 }
 
 // Strona listy jak z API (z krótkim opóźnieniem, żeby było widać ładowanie).
-export async function mockPage(page: number, perPage: number): Promise<{ runs: Activity[]; done: boolean }> {
+export async function mockPage(page: number, perPage: number): Promise<RunsPage> {
   await new Promise((r) => setTimeout(r, 400));
-  const all = mockActivities();
-  return { runs: all.slice((page - 1) * perPage, page * perPage), done: page * perPage >= all.length };
+  // Jak Strava: od najnowszych (Together po tym poznaje, czy tydzień jest już cały).
+  const all = mockActivities().sort((a, b) => b.start_date_local.localeCompare(a.start_date_local));
+  const runs = all.slice((page - 1) * perPage, page * perPage);
+  return { runs, done: page * perPage >= all.length, oldest: runs.at(-1)?.start_date_local };
 }
 
 function haversine([lat1, lng1]: [number, number], [lat2, lng2]: [number, number]): number {

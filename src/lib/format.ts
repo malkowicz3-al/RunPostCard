@@ -38,6 +38,15 @@ export function formatDate(iso: string): string {
   });
 }
 
+// Zakres dat bez powtórzeń: 14–20 Dec 2026, 28 Nov – 4 Dec 2026, 28 Dec 2026 – 3 Jan 2027.
+export function formatDateRange(from: string, to: string): string {
+  const [a, b] = [formatDate(from), formatDate(to)];
+  if (a === b || a === EMPTY || b === EMPTY) return a;
+  const [d, m, y] = a.split(' ');
+  const [, m2, y2] = b.split(' ');
+  return y !== y2 ? `${a} – ${b}` : m !== m2 ? `${d} ${m} – ${b}` : `${d}–${b}`;
+}
+
 export function formatHeartRate(bpm: number | undefined): string {
   return bpm ? String(Math.round(bpm)) : EMPTY;
 }

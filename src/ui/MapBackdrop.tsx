@@ -32,6 +32,7 @@ export function MapBackdrop({
   iso,
   terrain,
   points,
+  lines,
   color,
   world,
 }: {
@@ -47,6 +48,7 @@ export function MapBackdrop({
   iso?: Iso; // widok 3D: mapa jako podłoga z macierzą izometrii i trasa z przewyższeniem
   terrain?: TerrainImage; // ten sam obraz terenu co na pocztówce (3D: zamiast podłogi i brył)
   points?: [number, number][]; // punkty trasy (fit.points) do linii w odcinkach
+  lines?: [number, number][][]; // wiele tras (Together) zamiast points: osobne ulice w World; linię daje samo route
   color?: (t: number) => string; // styl linii jak na pocztówce
   world?: { seed: number; genre: GenreId; variant?: string }; // tło World: kafelki z dekoracją gatunku (ADR 0013), bez pojazdów
 }) {
@@ -89,10 +91,11 @@ export function MapBackdrop({
   const refined = useMemo(
     () => {
       if (!tiles) return tiles;
-      const layers = world && points ? decorateWorld(tiles.layers, points, world.seed, world.genre, world.variant) : tiles.layers;
+      const pts = lines ?? points;
+      const layers = world && pts ? decorateWorld(tiles.layers, pts, world.seed, world.genre, world.variant) : tiles.layers;
       return { rect: tiles.rect, layers: { ...layers, building: undefined, buildings: undefined, path: undefined } };
     },
-    [tiles, world?.seed, world?.genre, world?.variant, points],
+    [tiles, world?.seed, world?.genre, world?.variant, points, lines],
   );
 
   const { style, routeStyle } = useMemo(() => {

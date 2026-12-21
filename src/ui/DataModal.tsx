@@ -2,10 +2,9 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import type { Activity, RunStreams } from '../strava/api';
 import { FONTS, fontStack, type FontId } from '../lib/fonts';
 import { SlotNumber } from '../postcard/SlotNumber';
-import { CHARTS, DATA, fitted, slotMenu, type ChartForm, type LayoutItem, type SlotData, type SlotPick } from '../postcard/slots';
+import { CHARTS, DATA, dataFor, fitted, slotMenu, type ChartForm, type LayoutItem, type SlotData, type SlotPick } from '../postcard/slots';
 import { moveIndex } from './Select';
 
-const NUMBERS: SlotPick[] = (Object.keys(DATA) as SlotData[]).map((data) => ({ data, form: 'number' }));
 const CHART_FORMS = Object.keys(CHARTS) as ChartForm[];
 
 type Props = {
@@ -33,7 +32,8 @@ function Dialog({ slot, activity, font, scale, color, bg, streams, onPick, onClo
   // Wykresy tylko w slotach z box i tylko te, na które są strumienie.
   const charts: SlotPick[] =
     box && streams ? CHART_FORMS.filter((f) => CHARTS[f].has(streams)).map((form) => ({ data: CHARTS[form].data, form })) : [];
-  const options = [...NUMBERS, ...charts];
+  const numbers: SlotPick[] = dataFor(activity).map((data) => ({ data, form: 'number' }));
+  const options = [...numbers, ...charts];
   const isCurrent = (o: SlotPick) => o.data === current.data && o.form === current.form;
   const [active, setActive] = useState(() => Math.max(0, options.findIndex(isCurrent)));
 
@@ -75,7 +75,7 @@ function Dialog({ slot, activity, font, scale, color, bg, streams, onPick, onClo
       <div className="data-list" role="listbox" aria-label="Data" onKeyDown={onKey}>
         {(
           [
-            ['Numbers', NUMBERS],
+            ['Numbers', numbers],
             ['Charts', charts],
           ] as const
         ).map(
@@ -84,7 +84,7 @@ function Dialog({ slot, activity, font, scale, color, bg, streams, onPick, onClo
               <div key={group} role="group" aria-label={group}>
                 <p className="data-group-title">{group}</p>
                 {list.map((o, j) => {
-                  const i = g === 0 ? j : NUMBERS.length + j;
+                  const i = g === 0 ? j : numbers.length + j;
                   const value = DATA[o.data].value(activity);
                   const chart = o.form === 'number' ? null : CHARTS[o.form];
                   const props = {

@@ -10,11 +10,15 @@ function segDist(px: number, py: number, [ax, ay]: Pt, [bx, by]: Pt): number {
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 
+// Jedna linia albo kilka osobnych (wiele tras naraz).
+export const linesOf = (points: Pt[] | Pt[][]): Pt[][] => (typeof points[0]?.[0] === 'number' ? [points as Pt[]] : (points as Pt[][]));
+
 // Indeks kubełkowy odcinków trasy poszerzonych o korytarz: nearRoute sprawdza tylko odcinki z kubełka punktu.
-export function routeIndex(points: Pt[], corridor: number): (x: number, y: number) => boolean {
+export function routeIndex(lines: Pt[][], corridor: number): (x: number, y: number) => boolean {
   const buckets = new Map<string, number[]>();
-  for (let s = 1; s < points.length; s++) {
-    const [a, b] = [points[s - 1], points[s]];
+  const segs = lines.flatMap((points) => points.slice(1).map((b, i): [Pt, Pt] => [points[i], b]));
+  for (let s = 0; s < segs.length; s++) {
+    const [a, b] = segs[s];
     const bx0 = Math.floor((Math.min(a[0], b[0]) - corridor) / BUCKET);
     const bx1 = Math.floor((Math.max(a[0], b[0]) + corridor) / BUCKET);
     const by0 = Math.floor((Math.min(a[1], b[1]) - corridor) / BUCKET);
@@ -29,7 +33,7 @@ export function routeIndex(points: Pt[], corridor: number): (x: number, y: numbe
   }
   return (x, y) => {
     const list = buckets.get(`${Math.floor(x / BUCKET)}:${Math.floor(y / BUCKET)}`);
-    return !!list?.some((s) => segDist(x, y, points[s - 1], points[s]) < corridor);
+    return !!list?.some((s) => segDist(x, y, ...segs[s]) < corridor);
   };
 }
 

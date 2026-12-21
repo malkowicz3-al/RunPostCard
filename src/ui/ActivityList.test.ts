@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TOGETHER, bibStyle, canAnimateTogether, mergePage, summarize, toggleId } from './ActivityList';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ActivityList, MAX_TOGETHER, bibStyle, canAnimateTogether, mergePage, summarize, toggleId } from './ActivityList';
 import { mockActivities } from '../dev/mockActivities';
 
 describe('summarize', () => {
@@ -32,9 +34,11 @@ describe('zaznaczanie', () => {
 describe('mergePage', () => {
   const all = mockActivities();
   it('bez powtórek id, limit, hasMore tylko gdy strona pełna i pod limitem', () => {
-    expect(mergePage(all.slice(0, 3), all.slice(2, 6), false, 200)).toEqual({ runs: all.slice(0, 6), hasMore: true });
-    expect(mergePage(all.slice(0, 3), all.slice(3, 6), true, 200).hasMore).toBe(false);
-    expect(mergePage(all.slice(0, 3), all.slice(3, 10), false, 5)).toEqual({ runs: all.slice(0, 5), hasMore: false });
+    const base = { runs: all.slice(0, 3), oldest: 'b' };
+    expect(mergePage(base, { runs: all.slice(2, 6), done: false, oldest: 'a' }, 200)).toEqual({ runs: all.slice(0, 6), hasMore: true, oldest: 'a' });
+    expect(mergePage(base, { runs: [], done: true }, 200)).toEqual({ runs: base.runs, hasMore: false, oldest: 'b' });
+    // Ucięte biegi są poza listą, więc sięga ona tylko do ostatniego zachowanego.
+    expect(mergePage(base, { runs: all.slice(3, 10), done: false, oldest: 'a' }, 5)).toEqual({ runs: all.slice(0, 5), hasMore: false, oldest: all[4].start_date_local });
   });
 });
 
@@ -64,4 +68,20 @@ describe('bibStyle', () => {
     expect(run(1, 10000, 'TrailRun')).toMatchObject({ kind: 'race', tier: '10k', trail: true });
     expect(run(0).trail).toBe(false);
   });
+});
+
+it('Week obok All together; przy jednym biegu zostaje tylko Week, bez biegów tylko gdy jest co doczytać', () => {
+  const noop = () => {};
+  const html = (count: number, hasMore = false) =>
+    renderToStaticMarkup(
+      createElement(ActivityList, {
+        runs: mockActivities().slice(0, count), loading: false, onSelect: noop, onLogout: noop, onRefresh: noop, hasMore,
+        loadingMore: false, onLoadMore: noop, selection: null, onSelection: noop, onTogether: noop,
+      }),
+    );
+  expect(html(3)).toMatch(/>Week<.*>All together</);
+  expect(html(1)).toContain('>Week<');
+  expect(html(1)).not.toContain('>All together<');
+  expect(html(0)).not.toContain('>Week<');
+  expect(html(0, true)).toContain('>Week<');
 });

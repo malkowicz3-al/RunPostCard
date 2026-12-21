@@ -91,6 +91,10 @@ export function liveValue(data: SlotData, a: Activity, streams: RunStreams | nul
       const f = movingAt(cut);
       return formatDuration(a.moving_time * (Number.isFinite(f) ? f : p));
     }
+    case 'runs':
+      return String(Math.round(a.group!.count * p));
+    case 'longest':
+      return formatDistanceKm(a.group!.longest * p);
     case 'elapsed':
       return formatElapsed(a.elapsed_time! * tiny(p));
     case 'stopped':

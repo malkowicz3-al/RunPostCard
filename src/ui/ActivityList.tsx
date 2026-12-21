@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties, type Dispatch, type SetStateAction } from 'react';
-import type { Activity } from '../strava/api';
+import type { Activity, RunsPage } from '../strava/api';
 import {
   formatDate,
   formatDistanceKm,
@@ -26,16 +26,21 @@ export function summarize(runs: Activity[]) {
   return { count: runs.length, distance, time, elevation, longestId: runs.length > 1 ? longest?.id : undefined };
 }
 
-// Widok „Together”: od 2 do 50 biegów naraz.
+// Widok „Together”: zaznaczone biegi, wszystkie wczytane albo tydzień; od 2 do 50 zaznaczonych naraz.
+export type TogetherMode = 'selected' | 'all' | 'week';
 export const MAX_TOGETHER = 50;
+export const MAX_RUNS = 200; // najwięcej biegów wczytanych na listę
 export const canAnimateTogether = (count: number) => count >= 2 && count <= MAX_TOGETHER;
 export const toggleId = (ids: number[], id: number) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 
 // Strona dopisana do listy: bez powtórek id (nowy bieg w trakcie przesuwa strony), najwyżej max biegów.
-export function mergePage(base: Activity[], more: Activity[], done: boolean, max: number) {
-  const seen = new Set(base.map((r) => r.id));
-  const runs = [...base, ...more.filter((r) => !seen.has(r.id))].slice(0, max);
-  return { runs, hasMore: !done && runs.length < max };
+export function mergePage(base: { runs: Activity[]; oldest?: string }, page: RunsPage, max: number) {
+  const seen = new Set(base.runs.map((r) => r.id));
+  const all = [...base.runs, ...page.runs.filter((r) => !seen.has(r.id))];
+  const runs = all.slice(0, max);
+  // Po ucięciu na limicie lista sięga tylko do ostatniego zachowanego biegu.
+  const oldest = all.length > max ? runs[max - 1].start_date_local : (page.oldest ?? base.oldest);
+  return { runs, hasMore: !page.done && runs.length < max, oldest };
 }
 
 // Wygląd numeru startowego wg typu biegu ze Stravy (workout_type: 1 zawody, 2 długi, 3 trening jakościowy).
@@ -235,7 +240,7 @@ export function ActivityList({
   onLoadMore: () => void;
   selection: number[] | null; // null = zwykły tryb (kafelek otwiera pocztówkę)
   onSelection: Dispatch<SetStateAction<number[] | null>>;
-  onTogether: (all?: boolean) => void; // all = wszystkie wczytane biegi, kolory Heat
+  onTogether: (mode: TogetherMode) => void;
 }) {
   const selecting = selection !== null;
   useEffect(() => {
@@ -255,8 +260,13 @@ export function ActivityList({
               Select
             </button>
           )}
+          {!loading && (runs.length > 0 || hasMore) && (
+            <button className="toggle" onClick={() => onTogether('week')}>
+              Week
+            </button>
+          )}
           {!loading && runs.length > 1 && (
-            <button className="toggle" onClick={() => onTogether(true)}>
+            <button className="toggle" onClick={() => onTogether('all')}>
               All together
             </button>
           )}
@@ -287,7 +297,7 @@ export function ActivityList({
           <button className="text-button" disabled={selection.length === 0} onClick={() => onSelection([])}>
             Clear
           </button>
-          <button className="primary" disabled={!canAnimateTogether(selection.length)} onClick={() => onTogether()}>
+          <button className="primary" disabled={!canAnimateTogether(selection.length)} onClick={() => onTogether('selected')}>
             Animate together
           </button>
         </div>

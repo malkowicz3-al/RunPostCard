@@ -2,7 +2,7 @@ import type { Building, MapLayers } from '../lib/vectorMap';
 import { genreDef, type Genre, type GenreId } from './genres';
 import { lineScale } from '../postcard/mapStyle';
 import type { Pt } from './grid';
-import { parseLines, routeIndex } from './geom';
+import { linesOf, parseLines, routeIndex } from './geom';
 import { hashSeed, mulberry32 } from './rng';
 
 export { parseLines };
@@ -21,13 +21,14 @@ const fmt = (p: Pt) => `${Math.round(p[0])} ${Math.round(p[1])}`;
 // Świat na prawdziwej mapie (ADR 0013): ulica trasy zamiast dróg major (te idą do mid), bez brył na ulicy trasy,
 // neon i szyldy ze skrótu środka bryły (ten sam budynek w bazie, refined i tle dostaje ten sam kolor). Czysta funkcja.
 // Wariant zmienia tylko kolory (skrót bez wariantu, więc te same bryły dostają odpowiadające sobie kolory).
-export function decorateWorld(layers: MapLayers, points: Pt[], seed: number, genre: GenreId, variant?: string): MapLayers {
+export function decorateWorld(layers: MapLayers, points: Pt[] | Pt[][], seed: number, genre: GenreId, variant?: string): MapLayers {
   const { accents } = genreDef(genre, variant);
-  const major = points.length > 1 ? `M${points.map(fmt).join('L')}` : undefined;
+  const lines = linesOf(points);
+  const major = lines.map((l) => (l.length > 1 ? `M${l.map(fmt).join('L')}` : '')).join('') || undefined;
   const mid = [layers.mid, layers.major].filter(Boolean).join('') || undefined;
   if (!layers.buildings) return { ...layers, major, mid };
   const half = HALF_STREET * lineScale(layers.mpu);
-  const nearRoute = routeIndex(points, half);
+  const nearRoute = routeIndex(lines, half);
   // Wierzchołki i punkty krawędzi co najwyżej co pół ulicy poza korytarzem, więc nic nie wchodzi na ulicę trasy
   // (także długa ściana hali, którą trasa przecina w połowie).
   const blocked = (ring: Pt[]) =>
@@ -52,11 +53,11 @@ export function decorateWorld(layers: MapLayers, points: Pt[], seed: number, gen
 }
 
 // Pojazdy (ADR 0013): auta na prawdziwych ulicach minor i mid poza ulicą trasy, statki w płótnie. Czysta funkcja.
-export function worldProps(layers: MapLayers, points: Pt[], seed: number, genre: GenreId, variant?: string): Prop[] {
+export function worldProps(layers: MapLayers, points: Pt[] | Pt[][], seed: number, genre: GenreId, variant?: string): Prop[] {
   const { props } = genreDef(genre, variant);
   const { look } = props;
   const scale = lineScale(layers.mpu);
-  const nearRoute = routeIndex(points, CAR_CORRIDOR * scale);
+  const nearRoute = routeIndex(linesOf(points), CAR_CORRIDOR * scale);
   const candidates: { car: Prop; key: number }[] = [];
   for (const line of [...parseLines(layers.minor), ...parseLines(layers.mid)])
     for (let k = 1; k < line.length; k++) {

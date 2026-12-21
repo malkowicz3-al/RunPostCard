@@ -85,8 +85,10 @@ function Mini({ id }: { id: LayoutId }) {
 }
 
 const OPTIONS = LAYOUT_ORDER.map((id) => ({ id, label: LAYOUTS[id].name }));
+const NO_CHARTS = OPTIONS.filter(({ id }) => LAYOUTS[id].items.every((i) => !i.box));
 
-export function LayoutPicker({ layout, onLayout }: { layout: LayoutId; onLayout: (id: LayoutId) => void }) {
+// charts false: bez układów z wykresami (suma wielu biegów nie ma strumieni).
+export function LayoutPicker({ layout, onLayout, charts = true }: { layout: LayoutId; onLayout: (id: LayoutId) => void; charts?: boolean }) {
   return (
     <section className="panel-section">
       <h3 className="panel-heading">Layout</h3>
@@ -94,7 +96,7 @@ export function LayoutPicker({ layout, onLayout }: { layout: LayoutId; onLayout:
         label="Layout"
         className="layout-select"
         value={layout}
-        options={OPTIONS}
+        options={charts ? OPTIONS : NO_CHARTS}
         onChange={onLayout}
         preview={(id) => <Mini id={id} />}
       />

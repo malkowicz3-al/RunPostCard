@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react';
 import type { Activity } from '../strava/api';
 import { Postcard } from '../postcard/Postcard';
@@ -20,6 +21,7 @@ import { GYM_PHOTOS, randomGymIndex } from '../postcard/gym';
 import { colorScale, type RouteColor } from '../postcard/routeColor';
 import { CAMERA_CENTER, DEFAULT_CAMERA, applyCamera, cameraDelta, clampCamera, keepCamera, twistDegrees, type Camera } from '../lib/camera';
 import { backdropArea, nextBackdropArea, type LoadedArea } from '../lib/backdrop';
+import { DEFAULT_CROWD_LOOK, type Crowd, type CrowdLook } from '../lib/crowd';
 import { DEFAULT_FONT, FONTS, loadFontCss, type FontId } from '../lib/fonts';
 import { NO_EDIT, loadPhoto, type PhotoEdit } from '../lib/photo';
 import { followFilm, type FollowFilm } from '../lib/follow';
@@ -41,6 +43,7 @@ import { BUILDING_EXAGGERATION } from '../postcard/Buildings3D';
 import { ExportControls, type Details } from './ExportControls';
 import { FollowPreview } from './FollowPreview';
 import { FontPicker } from './FontPicker';
+import { HeatControls } from './HeatControls';
 import { LayoutPicker } from './LayoutPicker';
 import { LinePicker } from './LinePicker';
 import { LookPicker, type Look } from './LookPicker';
@@ -162,17 +165,29 @@ function DrawPreview({ props, snap, playing }: { props: Parameters<typeof Postca
   );
 }
 
+// Wiele biegów na jednej karcie (Together); activity to wtedy ich suma (groupActivity). crowd musi być stałą referencją.
+export type Group = {
+  crowd: Crowd;
+  file: string; // nazwa pliku bez rozszerzenia
+  ready: boolean; // false: brak biegów albo jeszcze się wczytują, więc bez pobierania
+  nav?: ReactNode; // zamiast tytułu w górnym pasku
+  note?: ReactNode; // komunikat na karcie (tylko na ekranie)
+  hint?: string; // podpowiedź w sekcji Heat map
+};
+
 export function PostcardScreen({
   activity,
+  group,
   onBack,
   onSessionExpired,
 }: {
   activity: Activity;
+  group?: Group;
   onBack: () => void;
   onSessionExpired: () => void;
 }) {
   const previewRef = useRef<HTMLDivElement>(null);
-  const [look, setLook] = useState<Look>(() => initialLook(activity));
+  const [look, setLook] = useState<Look>(() => (group ? 'dark' : initialLook(activity)));
   const [gymIndex, setGymIndex] = useState(randomGymIndex);
   const [font, setFont] = useState<FontId>(() => (look in THEMES ? THEMES[look as ThemeId].font : DEFAULT_FONT));
   // Stary CSS zostaje, dopóki nowy się nie wczyta; id mówi, dla którego fontu jest.
@@ -194,14 +209,15 @@ export function PostcardScreen({
   const [photoBusy, setPhotoBusy] = useState(false);
   const [accent, setAccent] = useState(DEFAULT_ACCENT);
   const [textStyle, setTextStyle] = useState<TextStyle>({});
-  const [mapFailed, setMapFailed] = useState(false);
+  const [mapFailed, setMapFailed] = useState<{ look: Look; font: FontId } | null>(null); // wygląd sprzed błędu mapy
   const [view, setView] = useState<View>('flat');
-  const [animated, setAnimated] = useState(false); // podgląd animacji rysowania
+  const [animated, setAnimated] = useState(!!group); // podgląd animacji rysowania
   const [motion, setMotion] = useState<'follow' | 'draw'>('follow'); // film: kamera za biegaczem albo rysowanie całej trasy
   // W trakcie eksportu karta musi zostać ta sama: wybór widoku i wyglądu zablokowany.
   const [exporting, setExporting] = useState(false); // plik powstaje z karty z chwili kliknięcia, więc karta i wybory są wtedy zablokowane (inert)
   const [showRoute, setShowRoute] = useState(true);
   const [routeColor, setRouteColor] = useState<RouteColor>('theme');
+  const [crowdLook, setCrowdLook] = useState<CrowdLook>(DEFAULT_CROWD_LOOK);
   const [glow, setGlow] = useState(0);
   const [mapDim, setMapDim] = useState(0);
   // Świat World (ADR 0013): ziarno z biegu, „New world” losuje inne (tylko w pamięci).
@@ -209,7 +225,7 @@ export function PostcardScreen({
   const [shuffle, setShuffle] = useState(0);
   const [worldVariant, setWorldVariant] = useState('violet'); // kolor Sci-fi
   const [terrainPick, setTerrainPick] = useState<boolean | null>(null); // null = automatycznie z przewyższenia
-  const [layoutId, setLayoutId] = useState<LayoutId>('classic');
+  const [layoutId, setLayoutId] = useState<LayoutId>(group ? 'bigPair' : 'classic');
   const [overrides, setOverrides] = useState<Partial<Record<LayoutId, Overrides>>>({});
   const [editing, setEditing] = useState<string | null>(null);
   const items = useMemo(() => resolveLayout(layoutId, overrides[layoutId]), [layoutId, overrides]);
@@ -238,9 +254,13 @@ export function PostcardScreen({
   const tap = useRef<{ x: number; y: number; id: string | null } | null>(null);
   // Drugi palec w trakcie gestu: aż do puszczenia wszystkich to szczypanie, nie dotknięcie.
   const multiTouch = useRef(false);
-  const streams = useRunStreams(activity, onSessionExpired);
-  const isMap = look in THEMES;
-  const fit = useMemo(() => fitRoute(activity.map.summary_polyline, ROUTE_BOX), [activity]);
+  const streams = useRunStreams(group ? null : activity, onSessionExpired);
+  const crowd = group?.crowd;
+  const fit = useMemo(() => (crowd ? crowd.fit : fitRoute(activity.map.summary_polyline, ROUTE_BOX)), [activity, crowd]);
+  // Linie tras dla świata World: przy wielu biegach osobno, bez łączników między nimi.
+  const routes = crowd ? crowd.paths : fit?.points;
+  // Tydzień bez trasy (sama bieżnia) nie ma mapy, ale wybrany motyw zostaje na następny tydzień.
+  const isMap = look in THEMES && fit !== null;
   // World (ADR 0013): prawdziwa mapa w stylu gatunku, więc ten sam tor kafelków co Map (bez terenu).
   const isWorld = look === 'world' && fit !== null;
   const hasMap = isMap || isWorld;
@@ -351,7 +371,7 @@ export function PostcardScreen({
   // widocznej ramki na poziomie pocztówki (loadRegionLayers zwraca null, gdy cały mieści się na płótnie).
   // Follow: tylko płaska mapa z trasą (decyzja właściciela), reszta zostaje przy rysowaniu.
   // Trasa w jednym punkcie daje NaN w projekcji: wtedy też Draw.
-  const canFollow = hasMap && !mapMissing && !is3d && !!fit?.points.every((p) => p.every(Number.isFinite)) && (isWorld || showRoute);
+  const canFollow = !group && hasMap && !mapMissing && !is3d && !!fit?.points.every((p) => p.every(Number.isFinite)) && (isWorld || showRoute);
   const film = useMemo(
     () => (animated && canFollow && motion === 'follow' ? followFilm(fit!.points, viewSettled, activity.distance) : null),
     [animated, canFollow, motion, fit, viewSettled, activity.distance],
@@ -377,19 +397,19 @@ export function PostcardScreen({
   const terrainLoading = terrainOn && terrain.loading;
   // Dekoracja World od obiektów warstw, więc klatki animacji i ruch kamery jej nie liczą od nowa.
   const worldMap = useMemo(
-    () => (isWorld && map.layers && fit ? decorateWorld(map.layers, fit.points, worldSeed, 'scifi', worldVariant) : undefined),
-    [isWorld, map.layers, fit, worldSeed, worldVariant],
+    () => (isWorld && map.layers && routes ? decorateWorld(map.layers, routes, worldSeed, 'scifi', worldVariant) : undefined),
+    [isWorld, map.layers, routes, worldSeed, worldVariant],
   );
   const worldRefined = useMemo(
     () =>
-      isWorld && zoomed.refined && fit
-        ? { rect: zoomed.refined.rect, layers: decorateWorld(zoomed.refined.layers, fit.points, worldSeed, 'scifi', worldVariant) }
+      isWorld && zoomed.refined && routes
+        ? { rect: zoomed.refined.rect, layers: decorateWorld(zoomed.refined.layers, routes, worldSeed, 'scifi', worldVariant) }
         : undefined,
-    [isWorld, zoomed.refined, fit, worldSeed, worldVariant],
+    [isWorld, zoomed.refined, routes, worldSeed, worldVariant],
   );
   const vehicles = useMemo(
-    () => (isWorld && map.layers && fit ? worldProps(map.layers, fit.points, worldSeed, 'scifi', worldVariant) : undefined),
-    [isWorld, map.layers, fit, worldSeed, worldVariant],
+    () => (isWorld && map.layers && routes ? worldProps(map.layers, routes, worldSeed, 'scifi', worldVariant) : undefined),
+    [isWorld, map.layers, routes, worldSeed, worldVariant],
   );
   // Punkt należy do zdjęcia, przy którym go kliknięto: po zmianie zdjęcia nie liczymy go na nowym ani przez jeden render.
   const cutout = usePersonCutout(photo, behind && look === 'photo', pickAt?.href === photo ? pickAt : null);
@@ -431,6 +451,15 @@ export function PostcardScreen({
   }, [fit, is3d, rotLocked]);
 
   useEffect(() => {
+    if (group) {
+      // Zmiana tygodnia zachowuje styl i układ, także ten sprzed błędu mapy; font wybrany po błędzie zostaje.
+      if (mapFailed) {
+        setLook(mapFailed.look);
+        setFont((f) => (f === DEFAULT_FONT ? mapFailed.font : f));
+        setMapFailed(null);
+      }
+      return;
+    }
     setEditing(null);
     setTerrainPick(null);
     setWorldSeed(hashSeed(activity.id));
@@ -558,12 +587,14 @@ export function PostcardScreen({
   // Tło bieżni to zwykłe zdjęcie w tym samym torze co Photo (Dim), bez edycji i wycinania osoby.
   const gymPhoto = GYM_PHOTOS[gymIndex];
   const bgPhoto = look === 'gym' ? gymPhoto : photo;
-  const preview = previewColors(mapMissing ? 'gradient' : look === 'gym' ? 'photo' : look, accent, bgPhoto, genre);
+  // Grupa bez trasy (sama bieżnia) ma gradient, choć wybrany motyw czeka na tydzień z trasą.
+  const shownLook = group && !fit && look !== 'transparent' ? 'gradient' : look;
+  const preview = previewColors(mapMissing ? 'gradient' : look === 'gym' ? 'photo' : shownLook, accent, bgPhoto, genre);
 
   // Przy błędzie mapy wracamy do gradientu.
   useEffect(() => {
     if (!map.failed) return;
-    setMapFailed(true);
+    setMapFailed({ look, font });
     setLook('gradient');
     // Font motywu nie pasuje do gradientu; wybór ręczny zostaje.
     setFont((f) =>
@@ -577,6 +608,8 @@ export function PostcardScreen({
   const photoProp = useMemo(() => (bgPhoto ? { href: bgPhoto, dim: dim / 100 } : undefined), [bgPhoto, dim]);
   const postcardProps = useMemo((): ComponentProps<typeof Postcard> => ({
     activity,
+    crowd,
+    crowdLook: crowd && crowdLook,
     fontCss: fontCss?.css,
     font,
     background: hasMap && !mapMissing ? 'map' : (look === 'photo' && photo) || (look === 'gym' && bgPhoto) ? 'photo' : look === 'transparent' ? 'transparent' : 'gradient',
@@ -598,7 +631,7 @@ export function PostcardScreen({
     person,
     glow: isWorld ? 0 : glow,
     mapDim: isWorld ? 0 : mapDim,
-  }), [routeStyleEff, glow, mapDim, textStyle, activity, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, visible, showRoute, routeColor, person]);
+  }), [routeStyleEff, glow, mapDim, textStyle, activity, crowd, crowdLook, fontCss?.css, font, isMap, hasMap, mapMissing, isWorld, worldMap, vehicles, worldRefined, worldTheme, look, bgPhoto, map.layers, dim, accent, streams, is3d, viewCam, iso, zoomed.refined, terrainImage, visible, showRoute, routeColor, person]);
   // Mapa pobieranego pliku: najgęstsze kafelki tego, co widać na karcie (w filmie: na całym torze kamery). Zakrywa całą kartę,
   // więc mapa bazowa jest pusta. 3D z terenem nie ma mapy wektorowej.
   const prepareDetails = async (signal: AbortSignal): Promise<Details | null> => {
@@ -619,11 +652,11 @@ export function PostcardScreen({
     const options = { limit, extrude: isWorld || is3d, maxBuildings: DETAIL_BUILDINGS.flat };
     const layers = await loadDetailLayers(fit!.projection, { rect, views }, options, signal);
     if (!layers) return null;
-    const drawn = isWorld ? decorateWorld(layers, fit!.points, worldSeed, 'scifi', worldVariant) : layers;
+    const drawn = isWorld ? decorateWorld(layers, routes!, worldSeed, 'scifi', worldVariant) : layers;
     return {
       map: { mpu: layers.mpu },
       refined: { rect, layers: is3d ? splitSolids(drawn, DETAIL_BUILDINGS.solid) : drawn },
-      ...(isWorld && { props: worldProps(layers, fit!.points, worldSeed, 'scifi', worldVariant) }),
+      ...(isWorld && { props: worldProps(layers, routes!, worldSeed, 'scifi', worldVariant) }),
     };
   };
   const previewCard = <PreviewCard props={postcardProps} playing={playPreview} still={!moving} film={film} filmReady={!zoomed.loading} />;
@@ -636,7 +669,7 @@ export function PostcardScreen({
       photoReq.current++;
       setPhotoBusy(false);
     }
-    setMapFailed(false);
+    setMapFailed(null);
     setLook(value);
     if (value in THEMES) setFont(THEMES[value as ThemeId].font);
     if (value === 'world') setFont(genre.theme.font);
@@ -683,6 +716,21 @@ export function PostcardScreen({
   // Tło ekranu tylko przy motywie mapy (lub świecie World) i po wczytaniu mapy pocztówki, płasko i w 3D (ADR 0007).
   const backdrop = hasMap && !mapMissing && fit !== null;
 
+  const dimAndGlow = (
+    <div className="toggle-row">
+      <label className="zoom-control">
+        Glow
+        <input type="range" min={0} max={100} step={10} value={glow} onChange={(e) => setGlow(Number(e.target.value))} />
+      </label>
+      {hasMap && (
+        <label className="zoom-control">
+          Map dim
+          <input type="range" min={0} max={70} step={5} value={mapDim} onChange={(e) => setMapDim(Number(e.target.value))} />
+        </label>
+      )}
+    </div>
+  );
+
   return (
     <div className={`screen postcard-screen${backdrop ? ' has-backdrop' : ''}`}>
       {backdrop && fit && (
@@ -698,7 +746,8 @@ export function PostcardScreen({
           settled={viewSettled}
           iso={iso ?? undefined}
           terrain={terrainImage}
-          points={fit.points}
+          points={crowd ? undefined : fit.points}
+          lines={crowd?.paths}
           color={lineColor}
           world={isWorld ? { seed: worldSeed, genre: 'scifi', variant: worldVariant } : undefined}
         />
@@ -707,7 +756,13 @@ export function PostcardScreen({
         <button className="text-button" aria-label="Back to runs" onClick={onBack}>
           ‹ Runs
         </button>
-        <h1 className="run-title">{activity.name}</h1>
+        {group?.nav ? (
+          <div className="week-nav" inert={exporting}>
+            {group.nav}
+          </div>
+        ) : (
+          <h1 className="run-title">{activity.name}</h1>
+        )}
         {fit && (
           <button className="toggle" inert={exporting} onClick={shuffleLook}>
             Shuffle
@@ -775,6 +830,11 @@ export function PostcardScreen({
               />
             );
           })}
+          {group?.note && (
+            <div className="frame-note" role="status" onPointerDown={(e) => e.stopPropagation()}>
+              {group.note}
+            </div>
+          )}
           {editMode && selected && (
             // Poza obsługą gestów ramki: inaczej przycisk nie dostaje kliknięcia (ramka przechwytuje wskaźnik).
             <div className="field-actions" onPointerDown={(e) => e.stopPropagation()}>
@@ -794,7 +854,8 @@ export function PostcardScreen({
             <LookPicker
               polyline={activity.map.summary_polyline}
               hasRoute={fit !== null}
-              look={look}
+              photos={!group}
+              look={shownLook}
               onLook={choose}
               accent={accent}
               onAccent={setAccent}
@@ -932,7 +993,21 @@ export function PostcardScreen({
                 </p>
               )}
           </section>
-          {fit && !isWorld && (
+          {group && (
+            <section className="panel-section" inert={exporting}>
+              <h3 className="panel-heading">Heat map</h3>
+              <HeatControls look={crowdLook} onLook={setCrowdLook} hasRoute={fit !== null} animated={animated} />
+              {fit && !isWorld && dimAndGlow}
+              {crowd!.hidden > 0 && (
+                <p className="panel-hint">
+                  {crowd!.hidden === 1 ? '1 run far away is not on the map.' : `${crowd!.hidden} runs far away are not on the map.`} The numbers
+                  include every run.
+                </p>
+              )}
+              {group.hint && <p className="panel-hint">{group.hint}</p>}
+            </section>
+          )}
+          {fit && !isWorld && !group && (
             <section className="panel-section" inert={exporting}>
               <h3 className="panel-heading">Route</h3>
               <div className="toggle-row">
@@ -946,31 +1021,20 @@ export function PostcardScreen({
                     Line
                     <LinePicker value={routeColor} onChange={setRouteColor} streams={streams} />
                   </div>
-                  <div className="toggle-row">
-                    <label className="zoom-control">
-                      Glow
-                      <input type="range" min={0} max={100} step={10} value={glow} onChange={(e) => setGlow(Number(e.target.value))} />
-                    </label>
-                    {hasMap && (
-                      <label className="zoom-control">
-                        Map dim
-                        <input type="range" min={0} max={70} step={5} value={mapDim} onChange={(e) => setMapDim(Number(e.target.value))} />
-                      </label>
-                    )}
-                  </div>
+                  {dimAndGlow}
                 </>
               )}
             </section>
           )}
           <div className="panel-pair" inert={exporting}>
             <FontPicker font={font} onFont={setFont} />
-            <LayoutPicker layout={layoutId} onLayout={setLayoutId} />
+            <LayoutPicker layout={layoutId} onLayout={setLayoutId} charts={!group} />
           </div>
           <div inert={exporting}>
             <TextStyleToggles value={textStyle} onChange={setTextStyle} />
           </div>
           <ExportControls
-            name={`runpostcard-${activity.id}`}
+            name={group?.file ?? `runpostcard-${activity.id}`}
             prepare={hasMap && !mapMissing && fit && !(is3d && terrainImage) ? prepareDetails : undefined}
             frame={(p, part, details) =>
               film && part ? (
@@ -982,7 +1046,7 @@ export function PostcardScreen({
             layered
             follow={film ?? undefined}
             resetKey={postcardProps}
-            disabled={loading || !fontReady || (!!film && moving)}
+            disabled={loading || group?.ready === false || !fontReady || (!!film && moving)}
             onBusy={setExporting}
             mode={animated ? 'animation' : 'still'}
           />

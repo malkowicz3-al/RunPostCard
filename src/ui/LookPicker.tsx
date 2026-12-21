@@ -20,6 +20,7 @@ const isTheme = (look: Look): look is ThemeId => look in THEMES;
 export function LookPicker({
   polyline,
   hasRoute,
+  photos = true,
   look,
   onLook,
   accent,
@@ -35,6 +36,7 @@ export function LookPicker({
 }: {
   polyline: string;
   hasRoute: boolean;
+  photos?: boolean; // false: bez teł Photo i Gym (Together)
   look: Look;
   onLook: (look: Look) => void;
   gymIndex: number;
@@ -74,8 +76,7 @@ export function LookPicker({
   const backgrounds: { id: Background; label: string }[] = [
     ...(!hasRoute || look === 'gradient' ? [{ id: 'gradient' as const, label: 'Plain' }] : []),
     { id: 'transparent', label: 'Transparent' },
-    { id: 'photo', label: photoBusy ? 'Loading…' : 'Photo' },
-    { id: 'gym', label: 'Gym' },
+    ...(photos ? [{ id: 'photo' as const, label: photoBusy ? 'Loading…' : 'Photo' }, { id: 'gym' as const, label: 'Gym' }] : []),
     // Bez trasy nie ma projekcji, więc nie ma też mapy.
     // Poster: sama trasa na gradiencie, bez mapy.
     ...(hasRoute ? [{ id: 'poster' as const, label: 'Poster' }, { id: 'map' as const, label: 'Map' }, { id: 'world' as const, label: 'World' }] : []),

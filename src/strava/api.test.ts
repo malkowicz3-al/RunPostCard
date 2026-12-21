@@ -117,6 +117,16 @@ describe('fetchRuns', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://www.strava.com/api/v3/athlete/activities?per_page=2&page=3');
   });
 
+  it('oldest: najstarsza aktywność sprzed filtra, także gdy na stronie nie ma biegu; pusta strona bez daty', async () => {
+    const dated = (id: number, sport: string, start_date_local: string) => ({ ...run(id, sport), start_date_local });
+    respond(200, [dated(1, 'Run', '2026-12-20T08:00:00Z'), dated(2, 'Ride', '2026-12-10T08:00:00Z')]);
+    expect(await fetchRuns()).toMatchObject({ oldest: '2026-12-10T08:00:00Z', runs: [{ id: 1 }] });
+    respond(200, [dated(3, 'Ride', '2026-12-09T08:00:00Z')]);
+    expect(await fetchRuns()).toMatchObject({ oldest: '2026-12-09T08:00:00Z', runs: [] });
+    respond(200, []);
+    expect((await fetchRuns()).oldest).toBeUndefined();
+  });
+
   it('401 -> SessionExpiredError i czyszczenie sesji', async () => {
     respond(401);
     await expect(fetchRuns()).rejects.toBeInstanceOf(SessionExpiredError);

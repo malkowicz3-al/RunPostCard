@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Activity, RunStreams } from '../strava/api';
 import { CAMERA_CENTER, DEFAULT_CAMERA, applyCamera, cameraTransform, unapplyCamera, type Camera } from '../lib/camera';
+import { DEFAULT_CROWD_LOOK, crowdShare, type Crowd, type CrowdLook } from '../lib/crowd';
 import { type Cutout } from '../lib/cutout';
 import type { Shot } from '../lib/follow';
 import { isoRoute, type IsoRoute as IsoData } from '../lib/isoRoute';
@@ -11,6 +12,7 @@ import { DEFAULT_FONT, FONTS, fontStack, type FontId } from '../lib/fonts';
 import { MAP_ATTRIBUTION, type Building, type MapLayers } from '../lib/vectorMap';
 import { Buildings3D } from './Buildings3D';
 import { Background } from './Background';
+import { CrowdRoutes } from './CrowdRoutes';
 import { MapBackground } from './MapBackground';
 import { buildingColor, lineScale } from './mapStyle';
 import { IsoRoute } from './IsoRoute';
@@ -21,7 +23,7 @@ import { RouteLegend } from './RouteLegend';
 import { StravaMark } from './StravaMark';
 import { SlotNumber, type TextStyle } from './SlotNumber';
 import { liveValue } from './liveValue';
-import { ALONG_ROUTE, DATA, chartFor, defaultLayout, fitted, followSlot, placeTransform, type LayoutItem } from './slots';
+import { ALONG_ROUTE, DATA, chartFor, defaultLayout, fitted, followSlot, placeTransform, type LayoutItem, type SlotData } from './slots';
 import { THEMES, type MapTheme, type ThemeId } from './themes';
 import { Props } from '../world/Props';
 import type { Prop } from '../world/decorate';
@@ -40,8 +42,13 @@ export type PostcardBackground = 'gradient' | 'transparent' | 'map' | 'photo';
 // Podpis mapy pionowo przy prawej krawędzi: początek linii bazowej, tekst biegnie w górę.
 const ATTRIBUTION_AT: [number, number] = [1056, 1890];
 
+// Dane, które przy wielu biegach rosną z czasem, a nie z kilometrami.
+const BY_TIME: SlotData[] = ['time', 'elapsed', 'stopped', 'steps'];
+
 export function Postcard({
   activity,
+  crowd,
+  crowdLook = DEFAULT_CROWD_LOOK,
   fontCss,
   font = DEFAULT_FONT,
   background = 'gradient',
@@ -69,6 +76,8 @@ export function Postcard({
   part,
 }: {
   activity: Activity;
+  crowd?: Crowd; // wiele biegów (Together): ich trasy zamiast jednej; activity to wtedy ich suma. Stała referencja
+  crowdLook?: CrowdLook;
   fontCss?: string;
   font?: FontId;
   background?: PostcardBackground;
@@ -98,7 +107,7 @@ export function Postcard({
   const progress = shot?.progress ?? drawn;
   // Jedna projekcja dla mapy i trasy („scena”).
   const polyline = activity.map.summary_polyline;
-  const fit = useMemo(() => fitRoute(polyline, ROUTE_BOX), [polyline]);
+  const fit = useMemo(() => (crowd ? crowd.fit : fitRoute(polyline, ROUTE_BOX)), [crowd, polyline]);
   const iso = useMemo(
     () => (view === '3d' && streams && fit ? (givenIso ?? isoRoute(streams, ROUTE_BOX, fit.projection)) : null),
     [view, streams, fit, givenIso],
@@ -211,7 +220,7 @@ export function Postcard({
         )
       : fit &&
         route &&
-        clipped(part, <g transform={cameraTransform(camera)}><Route {...out?.route} d={line!.d} zoom={camera.zoom} points={line!.points} color={lineColor} progress={progress} /></g>);
+        clipped(part, <g transform={cameraTransform(camera)}>{crowd ? <CrowdRoutes {...out?.route} crowd={crowd} look={crowdLook} zoom={camera.zoom} progress={progress} /> : <Route {...out?.route} d={line!.d} zoom={camera.zoom} points={line!.points} color={lineColor} progress={progress} />}</g>);
   const routeLayer = (part?: 'behind' | 'front') => {
     const node = routeInner(part);
     return glow > 0 && node ? <g filter="url(#route-glow)">{node}</g> : node;
@@ -248,7 +257,9 @@ export function Postcard({
     }
     // Rozmiar z wartości końcowej, żeby rosnąca liczba nie skakała.
     const { size, labelSize, label } = fitted(item, value, scale);
-    const shown = progress < 1 ? liveValue(item.slot.data, activity, streams, progress) : value;
+    const { data } = item.slot;
+    const p = !crowd ? progress : crowdLook.numbers === 'fixed' ? 1 : crowdShare(crowd, progress, crowdLook.timing, BY_TIME.includes(data) ? 'time' : 'distance');
+    const shown = p < 1 ? liveValue(data, activity, streams, p) : value;
     return (
       <SlotNumber
         key={item.slot.id}

@@ -18,6 +18,7 @@ import {
   EMPTY,
   formatCadence,
   formatDate,
+  formatDateRange,
   formatDistanceKm,
   formatDuration,
   formatElapsed,
@@ -88,7 +89,9 @@ export type SlotData =
   | 'elevkm'
   | 'steps'
   | 'weekday'
-  | 'runtype';
+  | 'runtype'
+  | 'runs'
+  | 'longest';
 export type ChartForm =
   | 'area'
   | 'line'
@@ -144,7 +147,8 @@ export type LayoutItem = {
 // Przesunięcie w jednostkach płótna, skala i obrót (stopnie) wokół punktu (x, y) pola.
 export type Place = { dx: number; dy: number; s: number; r: number };
 
-export const DATA: Record<SlotData, { label: string; menu: string; value: (a: Activity) => string }> = {
+// only: dane tylko dla jednego biegu albo tylko dla grupy (Together); dataFor je odsiewa.
+export const DATA: Record<SlotData, { label: string; menu: string; value: (a: Activity) => string; only?: 'single' | 'group' }> = {
   distance: { label: 'DISTANCE (KM)', menu: 'Distance', value: (a) => formatDistanceKm(a.distance) },
   time: { label: 'TIME', menu: 'Moving time', value: (a) => formatDuration(a.moving_time) },
   elapsed: { label: 'ELAPSED', menu: 'Elapsed time', value: (a) => formatElapsed(a.elapsed_time) },
@@ -155,15 +159,21 @@ export const DATA: Record<SlotData, { label: string; menu: string; value: (a: Ac
   speed: { label: 'SPEED (KM/H)', menu: 'Average speed', value: (a) => formatSpeedKmh(a.average_speed) },
   maxspeed: { label: 'MAX SPEED (KM/H)', menu: 'Max speed', value: (a) => formatSpeedKmh(a.max_speed) },
   cadence: { label: 'CADENCE (SPM)', menu: 'Cadence', value: (a) => formatCadence(a.average_cadence) },
-  date: { label: 'DATE', menu: 'Date', value: (a) => formatDate(a.start_date_local) },
-  start: { label: 'START', menu: 'Start time', value: (a) => formatTime(a.start_date_local) },
+  date: { label: 'DATE', menu: 'Date', value: (a) => (a.group ? formatDateRange(a.start_date_local, a.group.end) : formatDate(a.start_date_local)) },
+  start: { label: 'START', menu: 'Start time', value: (a) => formatTime(a.start_date_local), only: 'single' },
   name: { label: 'RUN', menu: 'Run name', value: (a) => formatName(a.name) },
   stopped: { label: 'STOPPED', menu: 'Stopped time', value: (a) => formatStopped(a.moving_time, a.elapsed_time) },
   elevkm: { label: 'ELEV / KM', menu: 'Elevation per km', value: (a) => formatElevPerKm(a.total_elevation_gain, a.distance) },
   steps: { label: 'STEPS', menu: 'Steps', value: (a) => formatSteps(a.average_cadence, a.moving_time) },
-  weekday: { label: 'DAY', menu: 'Weekday', value: (a) => formatWeekday(a.start_date_local) },
-  runtype: { label: 'RUN TYPE', menu: 'Run type', value: (a) => formatRunType(a.workout_type) },
+  weekday: { label: 'DAY', menu: 'Weekday', value: (a) => formatWeekday(a.start_date_local), only: 'single' },
+  runtype: { label: 'RUN TYPE', menu: 'Run type', value: (a) => formatRunType(a.workout_type), only: 'single' },
+  runs: { label: 'RUNS', menu: 'Number of runs', value: (a) => (a.group ? String(a.group.count) : EMPTY), only: 'group' },
+  longest: { label: 'LONGEST (KM)', menu: 'Longest run', value: (a) => (a.group ? formatDistanceKm(a.group.longest) : EMPTY), only: 'group' },
 };
+
+// Dane, które mają sens dla tej aktywności (jeden bieg albo suma wielu).
+export const dataFor = (a: Activity) =>
+  (Object.keys(DATA) as SlotData[]).filter((d) => DATA[d].only !== (a.group ? 'single' : 'group'));
 
 // Wykres = forma dla jednych danych; bez strumieni (has = false) slot pokazuje liczbę tych danych.
 export const CHARTS: Record<

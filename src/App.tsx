@@ -4,7 +4,7 @@ import { handleCallback, hasSession, logout } from './strava/auth';
 import poweredByBlack from './assets/brand/strava/powered-by-strava-black.svg';
 import poweredByWhite from './assets/brand/strava/powered-by-strava-white.svg';
 import { clearStreamCache } from './lib/streamCache';
-import { ActivityList, mergePage } from './ui/ActivityList';
+import { ActivityList, MAX_RUNS, mergePage, type TogetherMode } from './ui/ActivityList';
 import { LoginScreen } from './ui/LoginScreen';
 import { PostcardScreen } from './ui/PostcardScreen';
 
@@ -12,7 +12,6 @@ type Screen = 'login' | 'list' | 'generating' | 'postcard' | 'together' | 'debug
 
 const PER_PAGE = 50;
 const MOCK_PER_PAGE = 15; // mniejsze strony w ?mock=1, żeby było widać „Load more”
-const MAX_RUNS = 200;
 
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -20,7 +19,8 @@ const errorMessage = (e: unknown) => (e instanceof Error ? e.message : 'Somethin
 const RawActivities = import.meta.env.DEV ? lazy(() => import('./dev/RawActivities')) : null;
 const devParam = (name: string) => new URLSearchParams(location.search).has(name);
 const TogetherScreen = lazy(() => import('./ui/TogetherScreen').then((m) => ({ default: m.TogetherScreen })));
-const EMPTY_LIST = { runs: [] as Activity[], page: 0, hasMore: false }; // page: ostatnia wczytana strona
+// page: ostatnia wczytana strona; oldest: data najstarszej wczytanej aktywności, także innej niż bieg
+const EMPTY_LIST = { runs: [] as Activity[], page: 0, hasMore: false, oldest: undefined as string | undefined };
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('login');
@@ -31,9 +31,9 @@ export function App() {
   const [error, setError] = useState<string>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [selection, setSelection] = useState<number[] | null>(null); // null = bez trybu Select
-  const [heat, setHeat] = useState(false); // Together ze wszystkimi biegami: kolory Heat
+  const [mode, setMode] = useState<TogetherMode>('week'); // które biegi pokazuje Together
 
-  const together = useMemo(() => runs.filter((r) => selection?.includes(r.id)), [runs, selection]);
+  const together = useMemo(() => (mode === 'selected' ? runs.filter((r) => selection?.includes(r.id)) : runs), [mode, runs, selection]);
 
   // Pokolenie listy: wczytanie od nowa albo wylogowanie unieważnia strony, które jeszcze idą.
   const gen = useRef(0);
@@ -50,12 +50,12 @@ export function App() {
   // Kolejna strona dopisana do listy; wynik starszego pokolenia albo nie po kolei jest pomijany.
   const loadPage = async (next: number, g: number) => {
     const mock = import.meta.env.DEV && devParam('mock');
-    const { runs: more, done } = mock
+    const result = mock
       ? await (await import('./dev/mockActivities')).mockPage(next, MOCK_PER_PAGE)
       : await fetchRuns(next, PER_PAGE);
     if (g !== gen.current) return;
     setList((l) =>
-      next > 1 && l.page !== next - 1 ? l : { ...mergePage(next === 1 ? [] : l.runs, more, done, MAX_RUNS), page: next },
+      next > 1 && l.page !== next - 1 ? l : { ...mergePage(next === 1 ? EMPTY_LIST : l, result, MAX_RUNS), page: next },
     );
   };
 
@@ -78,16 +78,19 @@ export function App() {
     }
   };
 
-  const loadMore = async () => {
+  // false: nie udało się wczytać (Together nie ponawia wtedy samo).
+  const loadMore = async (): Promise<boolean> => {
     const g = gen.current;
     setLoadingMore(true);
     setError(undefined);
     try {
       await loadPage(list.page + 1, g);
+      return true;
     } catch (e) {
-      if (g !== gen.current) return;
+      if (g !== gen.current) return false;
       if (e instanceof SessionExpiredError) onSessionExpired();
       else setError(errorMessage(e));
+      return false;
     } finally {
       setLoadingMore(false);
     }
@@ -132,9 +135,8 @@ export function App() {
     setScreen('generating');
   };
 
-  const onTogether = (all = false) => {
-    if (all) setSelection(runs.map((r) => r.id));
-    setHeat(all);
+  const onTogether = (next: TogetherMode) => {
+    setMode(next);
     history.pushState({ screen: 'together' }, '');
     setScreen('together');
   };
@@ -186,9 +188,17 @@ export function App() {
       {screen === 'postcard' && selected && (
         <PostcardScreen activity={selected} onBack={() => history.back()} onSessionExpired={onSessionExpired} />
       )}
-      {screen === 'together' && selection && (
+      {screen === 'together' && (
         <Suspense fallback={<p>Loading…</p>}>
-          <TogetherScreen runs={together} heat={heat} onBack={() => history.back()} />
+          <TogetherScreen
+            runs={together}
+            week={mode === 'week'}
+            oldest={list.oldest}
+            hasMore={list.hasMore}
+            loadingMore={loadingMore}
+            onLoadMore={loadMore}
+            onBack={() => history.back()}
+          />
         </Suspense>
       )}
       <footer>

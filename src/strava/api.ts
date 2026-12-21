@@ -17,6 +17,7 @@ export type Activity = {
   start_date_local: string;
   map: { summary_polyline: string }; // puste dla biegów bez GPS (np. bieżnia)
   trainer?: boolean; // true = bieg na urządzeniu stacjonarnym (bieżnia)
+  group?: { count: number; longest: number; end: string }; // suma wielu biegów (Together, groupActivity): liczba, najdłuższy (m), koniec zakresu dat
 };
 
 // Okrążenie (lap) z /activities/{id}/laps: każdy odcinek nagrany osobno (rozgrzewka, praca, odpoczynek, wyciszenie).
@@ -120,12 +121,16 @@ async function fetchLaps(id: number): Promise<Lap[] | undefined> {
   }
 }
 
-// Jedna strona aktywności; done = Strava zwróciła mniej niż perPage (dalej nic nie ma). Liczy się przed filtrem biegów.
-export async function fetchRuns(page = 1, perPage = 50): Promise<{ runs: Activity[]; done: boolean }> {
+// Jedna strona aktywności; done = Strava zwróciła mniej niż perPage (dalej nic nie ma); oldest = start_date_local najstarszej.
+// Oba liczą się przed filtrem biegów.
+export type RunsPage = { runs: Activity[]; done: boolean; oldest?: string };
+
+export async function fetchRuns(page = 1, perPage = 50): Promise<RunsPage> {
   const activities = (await getActivities(perPage, page)) as Activity[];
   return {
     runs: activities.filter((a) => RUN_TYPES.has(a.sport_type)),
     done: activities.length < perPage,
+    oldest: activities.map((a) => a.start_date_local).sort()[0],
   };
 }
 

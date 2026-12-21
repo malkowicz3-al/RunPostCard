@@ -95,6 +95,46 @@ body {
   padding: 8px 16px;
 }
 
+/* Together: strzałki tygodni z zakresem dat zamiast tytułu. */
+.postcard-screen .top-bar .week-nav {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.postcard-screen .week-nav .run-title {
+  padding: 8px 0;
+  text-align: center;
+}
+
+.postcard-screen .week-nav button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 22px;
+}
+
+/* Telefon: tydzień w drugim rzędzie paska, żeby zakres dat był widoczny w całości. */
+@media (max-width: 599px) {
+  .postcard-screen:has(.week-nav) {
+    --week-row: 52px; /* drugi rząd z odstępem; o tyle maleje pocztówka */
+  }
+
+  .postcard-screen .top-bar:has(.week-nav) {
+    flex-wrap: wrap;
+  }
+
+  .postcard-screen .top-bar:has(.week-nav) > button {
+    white-space: nowrap;
+  }
+
+  .postcard-screen .top-bar .week-nav {
+    order: 1;
+    flex: 1 0 100%;
+  }
+}
+
 /* Wąski ekran: przyciski listy w jednym rzędzie pod tytułem zamiast w trzech. */
 .list-screen .top-bar {
   flex-wrap: wrap;
@@ -114,7 +154,15 @@ body {
   }
 }
 
-/* Najwęższe telefony (320 px): cztery przyciski dalej w jednym rzędzie. */
+/* Telefon: pięć przycisków zawija się, zamiast wychodzić poza ekran. */
+@media (max-width: 459px) {
+  .list-screen .top-bar .toggle-row {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+
+/* Najwęższe telefony (320 px): przyciski ciaśniej. */
 @media (max-width: 379px) {
   .list-screen .top-bar .toggle-row {
     gap: 2px;
@@ -1714,6 +1762,26 @@ button.swatch,
   display: none;
 }
 
+/* Komunikat na podglądzie (pusty tydzień, wczytywanie); w HTML obok <svg>, więc nie trafia do pliku. */
+.frame-note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 16px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
 /* Zaznaczone pole: przyciski Change data / Remove field na dole pocztówki. */
 .field-actions {
   position: absolute;
@@ -1732,13 +1800,13 @@ button.swatch,
 
 @media (max-width: 899px) {
   .postcard-screen .postcard-frame {
-    width: max(180px, min(100% - 32px, 480px, calc((100dvh - 226px) * 9 / 16))); /* bez przewijania: pasek, odstępy, przycisk Style i stopka */
+    width: max(180px - var(--week-row, 0px) / 2, min(100% - 32px, 480px, calc((100dvh - 226px - var(--week-row, 0px)) * 9 / 16))); /* bez przewijania: pasek, odstępy, przycisk Style i stopka */
     transition: width 0.25s ease;
   }
 
   /* Otwarty arkusz zajmuje dół: pocztówka maleje, żeby zmiany było widać. */
   .postcard-screen:has(.style-panel[data-open='true']) .postcard-frame {
-    width: max(140px, min(100% - 32px, calc((40dvh - 70px) * 9 / 16)));
+    width: max(140px, min(100% - 32px, calc((40dvh - 70px - var(--week-row, 0px)) * 9 / 16)));
   }
 
   .postcard-screen .style-panel {
