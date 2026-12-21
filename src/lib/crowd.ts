@@ -1,7 +1,8 @@
 import type { GeoProjection } from 'd3-geo';
 import type { Activity } from '../strava/api';
 import { ROUTE_BOX } from '../postcard/Route';
-import { buildHeat, type Heat, type PaletteId } from './heat';
+import { buildHeat, type Heat } from './heat';
+import type { PaletteId } from './heatScale';
 import { metersPerUnit } from './mapTiles';
 import { decodePolyline } from './polyline';
 import { fitRoutes, type FittedRoute } from './routePath';
@@ -13,7 +14,7 @@ export type CrowdLook = {
   timing: 'together' | 'real';
   numbers: 'fixed' | 'up'; // fixed: pełne sumy w każdej klatce
 };
-export const DEFAULT_CROWD_LOOK: CrowdLook = { colors: 'heat', palette: 'heat', timing: 'together', numbers: 'fixed' };
+export const DEFAULT_CROWD_LOOK: CrowdLook = { colors: 'heat', palette: 'style', timing: 'together', numbers: 'fixed' };
 
 type Pts = [number, number][];
 export type Crowd = {

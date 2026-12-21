@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ComponentProps } from 'react';
 import { mockActivities } from '../dev/mockActivities';
 import { DEFAULT_CROWD_LOOK, buildCrowd, groupActivity } from '../lib/crowd';
-import { PALETTES } from '../lib/heat';
+import { PALETTES } from '../lib/heatScale';
 import { MAP_ATTRIBUTION } from '../lib/vectorMap';
 import { Postcard } from './Postcard';
 import { resolveLayout } from './slots';
@@ -26,22 +26,22 @@ describe('Postcard z wieloma biegami', () => {
       for (const [, ref] of svg.matchAll(/url\(#([\w-]+)\)/g)) expect(svg).toContain(`id="${ref}"`);
     }
     const svg = render();
-    expect(svg).toContain(`stroke="${PALETTES.heat.stops[0]}"`);
-    expect(svg).toContain(`stroke="${PALETTES.heat.stops.at(-1)}"`);
+    expect(svg).toContain(`stroke="${PALETTES.fire.stops[0]}"`);
+    expect(svg).toContain(`stroke="${PALETTES.fire.stops.at(-1)}"`);
     expect(svg).toContain(MAP_ATTRIBUTION);
     expect(svg).toContain((activity.distance / 1000).toFixed(2));
     expect(dots(svg)).toBe(0);
   });
 
   it('na jasnej mapie najczęstsze miejsca są ciemne, po mocnym przyciemnieniu znów jasne', () => {
-    const hot = PALETTES.heat.stops.at(-1)!;
+    const hot = PALETTES.fire.stops.at(-1)!;
     expect(render({ theme: 'light' })).toContain('stroke="#6b0a14"');
     expect(render({ theme: 'light' })).not.toContain(hot);
     expect(render({ theme: 'light', mapDim: 70 })).toContain(hot);
   });
 
   it('trasy tylko w części top, nigdy w mapie (base, map)', () => {
-    const cold = PALETTES.heat.stops[0];
+    const cold = PALETTES.fire.stops[0];
     expect(render({ part: 'top' })).toContain(cold);
     for (const part of ['base', 'map', 'overlay'] as const) expect(render({ part })).not.toContain(cold);
   });

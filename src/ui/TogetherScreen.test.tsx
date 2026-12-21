@@ -25,7 +25,7 @@ describe('Together', () => {
     expect(html).toContain('Motion: Animated');
     expect(html).toContain('DISTANCE (KM)');
     expect(html).toContain('aria-label="Layout: Big pair"');
-    for (const text of ['>Heat map<', 'Palette: Heat', 'Real time', 'Count up', 'Map dim']) expect(html).toContain(text);
+    for (const text of ['>Heat map<', 'Palette: Map style', 'Real time', 'Count up', 'Map dim']) expect(html).toContain(text);
     for (const text of ['>Route<', 'Film: ', 'View: 2D', 'Line: ']) expect(html).not.toContain(text);
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((a) => a === null)).toBe(true);

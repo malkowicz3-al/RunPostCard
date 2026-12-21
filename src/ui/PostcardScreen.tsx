@@ -35,6 +35,7 @@ import { DATA, placeBox, resolveLayout, slotBox, slotMenu, swapSlot, type Layout
 import { THEMES, type ThemeId } from '../postcard/themes';
 import { DEFAULT_ACCENT } from '../postcard/themes/neon';
 import { decorateWorld, worldProps } from '../world/decorate';
+import { mix } from '../lib/color';
 import { genreDef, type Genre } from '../world/genres';
 import { hashSeed } from '../world/rng';
 import { DataModal } from './DataModal';
@@ -266,6 +267,9 @@ export function PostcardScreen({
   const hasMap = isMap || isWorld;
   const genre = genreDef('scifi', worldVariant);
   const worldTheme = genre.theme;
+  const heatTheme = isWorld ? worldTheme : look in THEMES ? THEMES[look as ThemeId] : null;
+  // Podgląd palety w liście: te same kolory co na pocztówce.
+  const heatMap = group && heatTheme && { accent: heatTheme.render({}, { accent }).route.stroke, background: mix(heatTheme.style({ accent }).background, '#000000', isWorld ? 0 : mapDim / 100) };
   // World maluje trasę po swojemu (kolor, filtr), więc sekcja Route jest ukryta, a jej ustawienia nie działają.
   const routeStyleEff: RouteColor = isWorld ? 'theme' : routeColor;
   // 3D liczy się na płaskiej projekcji trasy, więc bez niej przycisk nie ma sensu.
@@ -996,7 +1000,7 @@ export function PostcardScreen({
           {group && (
             <section className="panel-section" inert={exporting}>
               <h3 className="panel-heading">Heat map</h3>
-              <HeatControls look={crowdLook} onLook={setCrowdLook} hasRoute={fit !== null} animated={animated} />
+              <HeatControls look={crowdLook} onLook={setCrowdLook} hasRoute={fit !== null} animated={animated} map={heatMap ?? null} />
               {fit && !isWorld && dimAndGlow}
               {crowd!.hidden > 0 && (
                 <p className="panel-hint">

@@ -97,10 +97,7 @@ describe('heat mapa', () => {
     expect([heat.max, heat.levels]).toEqual([30, 16]);
     expect(at(heat, 0).join('')).not.toContain('NaN');
     expect(at(heat, 1).filter(Boolean)).toHaveLength(1);
-    expect(heatColor('thermal', 11, 12)).toBe('#ff2d3f');
-    expect(heatColor('thermal', 0, 1)).toBe('#2f7bff');
-    // Najczęstsze miejsce: jasne na ciemnej mapie, ciemne na jasnej.
-    expect([heatColor('heat', 15, 16), heatColor('heat', 15, 16, true)]).toEqual(['#ffe45c', '#6b0a14']);
-    expect(heatColor('thermal', 15, 16, true)).toBe('#ff2d3f');
+    expect(heatColor(['#000000', '#ffffff'], 11, 12)).toBe('#ffffff');
+    expect(heatColor(['#000000', '#ffffff'], 0, 1)).toBe('#000000');
   });
 });

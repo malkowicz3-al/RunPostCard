@@ -9,6 +9,7 @@ import type { Rect } from '../lib/mapTiles';
 import { fitRoute } from '../lib/routePath';
 import { TERRAIN_ATTRIBUTION } from '../lib/dem';
 import { DEFAULT_FONT, FONTS, fontStack, type FontId } from '../lib/fonts';
+import { mix } from '../lib/color';
 import { MAP_ATTRIBUTION, type Building, type MapLayers } from '../lib/vectorMap';
 import { Buildings3D } from './Buildings3D';
 import { Background } from './Background';
@@ -220,7 +221,7 @@ export function Postcard({
         )
       : fit &&
         route &&
-        clipped(part, <g transform={cameraTransform(camera)}>{crowd ? <CrowdRoutes {...out?.route} crowd={crowd} look={crowdLook} light={out?.mark === 'black' && mapDim < 40} zoom={camera.zoom} progress={progress} /> : <Route {...out?.route} d={line!.d} zoom={camera.zoom} points={line!.points} color={lineColor} progress={progress} />}</g>);
+        clipped(part, <g transform={cameraTransform(camera)}>{crowd ? <CrowdRoutes {...out?.route} crowd={crowd} look={crowdLook} map={out && { accent: out.route.stroke, background: mix(style.background, '#000000', mapDim / 100) }} zoom={camera.zoom} progress={progress} /> : <Route {...out?.route} d={line!.d} zoom={camera.zoom} points={line!.points} color={lineColor} progress={progress} />}</g>);
   const routeLayer = (part?: 'behind' | 'front') => {
     const node = routeInner(part);
     return glow > 0 && node ? <g filter="url(#route-glow)">{node}</g> : node;

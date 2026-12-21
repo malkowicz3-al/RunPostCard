@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { runColor, runProgress, type Crowd, type CrowdLook } from '../lib/crowd';
 import { heatColor, heatFrame } from '../lib/heat';
+import { heatStops, type MapColors } from '../lib/heatScale';
 import { Route, RunnerDot, type RouteStyle } from './Route';
 
 const WIDTH = 0.7; // ułamek grubości trasy motywu: wiele linii obok siebie zlałoby się w plamę
@@ -15,8 +16,8 @@ export function CrowdRoutes({
   dash,
   zoom,
   progress,
-  light,
-}: { crowd: Crowd; look: CrowdLook; light: boolean; zoom: number; progress: number } & RouteStyle) {
+  map,
+}: { crowd: Crowd; look: CrowdLook; map: MapColors | null; zoom: number; progress: number } & RouteStyle) {
   const w = width * WIDTH;
   const { lines, maxTime, heat } = crowd;
   const at = useMemo(() => lines.map((l) => runProgress(progress, l.time, maxTime, look.timing)), [lines, maxTime, progress, look.timing]);
@@ -30,7 +31,8 @@ export function CrowdRoutes({
         ))}
       </g>
     );
-  const color = (level: number) => heatColor(look.palette, level, heat.levels, light);
+  const stops = heatStops(look.palette, map);
+  const color = (level: number) => heatColor(stops, level, heat.levels);
   const heavy = (level: number) => w * (0.85 + (0.5 * level) / Math.max(1, heat.levels - 1)); // częściej biegane trochę grubsze
   const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (

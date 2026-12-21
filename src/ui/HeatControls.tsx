@@ -1,5 +1,5 @@
 import type { CrowdLook } from '../lib/crowd';
-import { PALETTES, type PaletteId } from '../lib/heat';
+import { heatStops, PALETTES, type MapColors, type PaletteId } from '../lib/heatScale';
 import { Select } from './Select';
 
 const PALETTE_OPTIONS = (Object.keys(PALETTES) as PaletteId[]).map((id) => ({ id, label: PALETTES[id].label }));
@@ -10,11 +10,13 @@ export function HeatControls({
   onLook,
   hasRoute,
   animated,
+  map,
 }: {
   look: CrowdLook;
   onLook: (look: CrowdLook) => void;
   hasRoute: boolean;
   animated: boolean;
+  map: MapColors | null;
 }) {
   const choice = <K extends 'colors' | 'timing' | 'numbers'>(label: string, key: K, options: [CrowdLook[K], string][]) => (
     <div className="toggle-row zoom-control">
@@ -40,7 +42,7 @@ export function HeatControls({
             value={look.palette}
             options={PALETTE_OPTIONS}
             onChange={(palette) => onLook({ ...look, palette })}
-            preview={(id) => <span className="line-swatch" style={{ background: `linear-gradient(90deg, ${PALETTES[id].stops.join(', ')})` }} />}
+            preview={(id) => <span className="line-swatch" style={{ background: `linear-gradient(90deg, ${heatStops(id, map).join(', ')})` }} />}
           />
         </div>
       )}

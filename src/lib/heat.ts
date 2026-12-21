@@ -10,19 +10,6 @@ const BLEND_CELLS = 8; // kolor przechodzi w następny na tylu komórkach (co na
 export const MAX_LEVELS = 16;
 const WARMTH = 0.7; // < 1: ulubione trasy są ciepłe mimo wspólnego startu, przez który przechodzi każdy bieg (1 = równo)
 
-// Od rzadko do często bieganych; pełne nasycenie bez bieli i czerni, żeby było je widać na mapie.
-export const PALETTES = {
-  // Domyślna: jeden żar od ciemnego do jasnego, żeby kolory czytało się jako natężenie, a nie jako osobne biegi.
-  heat: { label: 'Heat', stops: ['#a81c10', '#e0400f', '#ff7f1a', '#ffb62b', '#ffe45c'] },
-  thermal: { label: 'Thermal', stops: ['#2f7bff', '#12b5c9', '#4cc552', '#ffc21f', '#ff7a1f', '#ff2d3f'] },
-  magma: { label: 'Magma', stops: ['#8a4dff', '#d43bb0', '#ff4b5c', '#ff8a2b', '#ffc233'] },
-  sunset: { label: 'Sunset', stops: ['#4f7cf0', '#9b62e0', '#ec5494', '#ff8f45'] },
-  aurora: { label: 'Aurora', stops: ['#5a6bff', '#1f9fe0', '#17b89a', '#8bcf3a', '#ffcf33'] },
-} satisfies Record<string, { label: string; stops: string[] }>;
-// Na jasnej mapie jasny kolor ginie, więc żar idzie odwrotnie: im częściej, tym ciemniej.
-const HEAT_ON_LIGHT = ['#ffa83a', '#ff7a1a', '#e8390f', '#b01212', '#6b0a14'];
-export type PaletteId = keyof typeof PALETTES;
-
 type Line = {
   n: number; // odcinki równej długości; próbka j leży na j/n długości trasy
   at: Pt[]; // n + 1 próbek
@@ -156,5 +143,4 @@ export function heatFrame(heat: Heat, progress: number[]): { paths: string[]; he
   return { paths: out.map((parts) => parts.join('')), heads };
 }
 
-export const heatColor = (palette: PaletteId, level: number, levels: number, light = false) =>
-  ramp(light && palette === 'heat' ? HEAT_ON_LIGHT : PALETTES[palette].stops, levels > 1 ? (level / (levels - 1)) ** WARMTH : 0);
+export const heatColor = (stops: string[], level: number, levels: number) => ramp(stops, levels > 1 ? (level / (levels - 1)) ** WARMTH : 0);
