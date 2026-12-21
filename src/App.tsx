@@ -192,7 +192,7 @@ export function App() {
         <Suspense fallback={<p>Loading…</p>}>
           <TogetherScreen
             runs={together}
-            week={mode === 'week'}
+            period={mode === 'week' || mode === 'month' ? mode : undefined}
             oldest={list.oldest}
             hasMore={list.hasMore}
             loadingMore={loadingMore}

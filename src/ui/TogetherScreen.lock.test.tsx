@@ -10,7 +10,7 @@ vi.mock('react', async (original) => {
 const { TogetherScreen } = await import('./TogetherScreen');
 
 it('w trakcie eksportu strzałki tygodni i heat mapa są zablokowane', () => {
-  const html = renderToStaticMarkup(<TogetherScreen runs={mockActivities().slice(-7)} week onBack={() => {}} />);
+  const html = renderToStaticMarkup(<TogetherScreen runs={mockActivities().slice(-7)} period="week" onBack={() => {}} />);
   expect(html).toMatch(/<div class="week-nav" inert="">/);
   expect(html).toMatch(/<section class="panel-section" inert=""><h3 class="panel-heading">Heat map/);
 });

@@ -154,8 +154,8 @@ body {
   }
 }
 
-/* Telefon: pięć przycisków zawija się, zamiast wychodzić poza ekran. */
-@media (max-width: 459px) {
+/* Telefon: sześć przycisków zawija się, zamiast wychodzić poza ekran. */
+@media (max-width: 529px) {
   .list-screen .top-bar .toggle-row {
     flex-wrap: wrap;
     justify-content: flex-start;

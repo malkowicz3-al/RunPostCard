@@ -8,6 +8,7 @@ import {
   formatHeartRate,
   formatPace,
 } from '../lib/format';
+import type { Period } from '../lib/week';
 import { RUN_TAGS, runKind, type RunKind } from '../lib/runType';
 import { RouteThumb } from './RouteThumb';
 
@@ -26,8 +27,8 @@ export function summarize(runs: Activity[]) {
   return { count: runs.length, distance, time, elevation, longestId: runs.length > 1 ? longest?.id : undefined };
 }
 
-// Widok „Together”: zaznaczone biegi, wszystkie wczytane albo tydzień; od 2 do 50 zaznaczonych naraz.
-export type TogetherMode = 'selected' | 'all' | 'week';
+// Widok „Together”: zaznaczone biegi, wszystkie wczytane, tydzień albo miesiąc; od 2 do 50 zaznaczonych naraz.
+export type TogetherMode = 'selected' | 'all' | Period;
 export const MAX_TOGETHER = 50;
 export const MAX_RUNS = 200; // najwięcej biegów wczytanych na listę
 export const canAnimateTogether = (count: number) => count >= 2 && count <= MAX_TOGETHER;
@@ -261,9 +262,14 @@ export function ActivityList({
             </button>
           )}
           {!loading && (runs.length > 0 || hasMore) && (
-            <button className="toggle" onClick={() => onTogether('week')}>
-              Week
-            </button>
+            <>
+              <button className="toggle" onClick={() => onTogether('week')}>
+                Week
+              </button>
+              <button className="toggle" onClick={() => onTogether('month')}>
+                Month
+              </button>
+            </>
           )}
           {!loading && runs.length > 1 && (
             <button className="toggle" onClick={() => onTogether('all')}>

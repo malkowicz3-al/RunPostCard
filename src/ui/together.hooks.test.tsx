@@ -84,7 +84,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const together = (props: Partial<Parameters<typeof TogetherScreen>[0]>) =>
-  (h.render(() => TogetherScreen({ runs: [], week: true, onBack: () => {}, ...props })) as ReactElement<Parameters<typeof PostcardScreen>[0]>).props;
+  (h.render(() => TogetherScreen({ runs: [], period: 'week', onBack: () => {}, ...props })) as ReactElement<Parameters<typeof PostcardScreen>[0]>).props;
 
 it('strona doczytana w tle bez nowych biegów tygodnia nie tworzy nowej sumy; nowy bieg tak', () => {
   const runs = [run(1, '2026-12-16T08:00:00Z'), run(2, '2026-12-15T08:00:00Z')];

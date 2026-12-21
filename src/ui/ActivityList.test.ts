@@ -70,7 +70,7 @@ describe('bibStyle', () => {
   });
 });
 
-it('Week obok All together; przy jednym biegu zostaje tylko Week, bez biegów tylko gdy jest co doczytać', () => {
+it('Week i Month obok All together; przy jednym biegu zostają tylko one, bez biegów tylko gdy jest co doczytać', () => {
   const noop = () => {};
   const html = (count: number, hasMore = false) =>
     renderToStaticMarkup(
@@ -79,9 +79,9 @@ it('Week obok All together; przy jednym biegu zostaje tylko Week, bez biegów ty
         loadingMore: false, onLoadMore: noop, selection: null, onSelection: noop, onTogether: noop,
       }),
     );
-  expect(html(3)).toMatch(/>Week<.*>All together</);
-  expect(html(1)).toContain('>Week<');
+  expect(html(3)).toMatch(/>Week<.*>Month<.*>All together</);
+  expect(html(1)).toMatch(/>Week<.*>Month</);
   expect(html(1)).not.toContain('>All together<');
-  expect(html(0)).not.toContain('>Week<');
+  expect(html(0)).not.toMatch(/>(Week|Month)</);
   expect(html(0, true)).toContain('>Week<');
 });

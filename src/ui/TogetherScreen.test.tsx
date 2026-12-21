@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { mockActivities } from '../dev/mockActivities';
-import { weekRange } from '../lib/week';
+import { monthRange, weekRange } from '../lib/week';
 
 const seen = vi.hoisted(() => [] as unknown[]);
 vi.mock('./useRunStreams', () => ({ useRunStreams: (a: unknown) => (seen.push(a), null) }));
-const { TogetherScreen, weekLabel } = await import('./TogetherScreen');
+const { TogetherScreen, weekLabel, monthLabel } = await import('./TogetherScreen');
 
 const all = mockActivities().sort((a, b) => b.start_date_local.localeCompare(a.start_date_local));
 const render = (props: Partial<Parameters<typeof TogetherScreen>[0]> = {}) =>
-  renderToStaticMarkup(<TogetherScreen runs={all} oldest={(props.runs ?? all).at(-1)?.start_date_local} week onBack={() => {}} {...props} />);
+  renderToStaticMarkup(<TogetherScreen runs={all} oldest={(props.runs ?? all).at(-1)?.start_date_local} period="week" onBack={() => {}} {...props} />);
 const disabled = (html: string, label: string) => new RegExp(`<button[^>]*aria-label="${label}"[^>]* disabled=""`).test(html);
 
 beforeEach(() => {
@@ -51,10 +51,21 @@ describe('Together', () => {
 
   it('ponad 50 biegów: 50 najnowszych i podpowiedź; dalekie poza mapą', () => {
     const many = Array.from({ length: 60 }, (_, i) => ({ ...all[i % 10], id: i }));
-    const html = render({ runs: many, week: false });
+    const html = render({ runs: many, period: undefined });
     expect(html).toContain('>50 runs<');
     expect(html).toContain('Only the 50 latest of 60 runs are included.');
-    expect(render({ week: false })).toContain('1 run far away is not on the map.');
+    expect(render({ period: undefined })).toContain('1 run far away is not on the map.');
+  });
+
+  it('miesiąc: wszystkie biegi grudnia, etykieta i strzałki', () => {
+    const html = render({ period: 'month' });
+    expect(html).toContain('>December<');
+    expect(html).toContain('>65.06<');
+    expect(disabled(html, 'Next month')).toBe(true);
+    expect(disabled(html, 'Previous month')).toBe(false);
+    expect(render({ period: 'month', runs: [] })).toContain('No runs this month.');
+    const now = new Date(2026, 11, 21);
+    expect(monthLabel(monthRange(now, -12), now)).toBe('December 2025');
   });
 
   it('etykieta tygodnia: rok tylko, gdy inny niż bieżący', () => {

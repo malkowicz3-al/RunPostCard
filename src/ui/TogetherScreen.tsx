@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Activity } from '../strava/api';
 import { buildCrowd, groupActivity } from '../lib/crowd';
 import { formatDateRange } from '../lib/format';
-import { inRange, latestWeek, needsPage, reachesBack, weekRange, type Range } from '../lib/week';
+import { inRange, latestPeriod, needsPage, periodRange, reachesBack, type Period, type Range } from '../lib/week';
 import { MAX_RUNS, MAX_TOGETHER } from './ActivityList';
 import { PostcardScreen } from './PostcardScreen';
 
@@ -15,10 +15,17 @@ export const weekLabel = ({ start, end }: Range, now: Date) => {
   return label.endsWith(year) && !label.slice(0, -year.length).includes(' 20') ? label.slice(0, -year.length) : label;
 };
 
-// Together: heat mapa wielu biegów na zwykłym ekranie pocztówki. week: runs to cała lista, a pokazujemy jeden tydzień.
+export const monthLabel = ({ start }: Range, now: Date) =>
+  new Date(start).toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    month: 'long',
+    year: new Date(start).getUTCFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+
+// Together: heat mapa wielu biegów na zwykłym ekranie pocztówki. period: runs to cała lista, a pokazujemy jeden tydzień albo miesiąc.
 export function TogetherScreen({
   runs,
-  week = false,
+  period,
   oldest,
   hasMore = false,
   loadingMore = false,
@@ -26,7 +33,7 @@ export function TogetherScreen({
   onBack,
 }: {
   runs: Activity[]; // od najnowszych
-  week?: boolean;
+  period?: Period;
   oldest?: string; // data najstarszej wczytanej aktywności, także innej niż bieg
   hasMore?: boolean;
   loadingMore?: boolean;
@@ -34,9 +41,9 @@ export function TogetherScreen({
   onBack: () => void;
 }) {
   const [now] = useState(() => new Date());
-  const [offset, setOffset] = useState(() => latestWeek(runs, now, oldest));
+  const [offset, setOffset] = useState(() => (period ? latestPeriod(period, runs, now, oldest) : 0));
   const [failed, setFailed] = useState(false);
-  const range = useMemo(() => (week ? weekRange(now, offset) : undefined), [week, now, offset]);
+  const range = useMemo(() => (period ? periodRange(period, now, offset) : undefined), [period, now, offset]);
 
   const complete = !range || reachesBack(oldest, range);
   const missing = !complete && hasMore;
@@ -44,7 +51,7 @@ export function TogetherScreen({
   useEffect(() => {
     // Bez anulowania: loadingMore zmienia się w trakcie, a błąd musi zatrzymać kolejne próby.
     if (load) onLoadMore?.().then((ok) => !ok && setFailed(true));
-    // runs: po każdej stronie lista jest nowa, więc brakujący tydzień doczytuje się dalej.
+    // runs: po każdej stronie lista jest nowa, więc brakujący okres doczytuje się dalej.
   }, [load, runs]);
 
   const { shown, found } = useMemo(() => {
@@ -59,8 +66,8 @@ export function TogetherScreen({
 
   const hints = [
     found > MAX_TOGETHER && `Only the ${MAX_TOGETHER} latest of ${found} runs are included.`,
-    // Lista urwana na limicie: najstarszy tydzień może nie mieć wszystkich biegów.
-    !complete && !hasMore && runs.length >= MAX_RUNS && `Only your ${MAX_RUNS} latest runs are loaded, so this week may be incomplete.`,
+    // Lista urwana na limicie: najstarszy okres może nie mieć wszystkich biegów.
+    !complete && !hasMore && runs.length >= MAX_RUNS && `Only your ${MAX_RUNS} latest runs are loaded, so this ${period} may be incomplete.`,
   ].filter(Boolean);
   const move = (by: number) => {
     setFailed(false);
@@ -72,17 +79,17 @@ export function TogetherScreen({
       activity={activity}
       group={{
         crowd,
-        file: `runpostcard-together-${range ? iso(range.start).slice(0, 10) : activity.group!.count}`,
+        file: `runpostcard-together-${range ? iso(range.start).slice(0, period === 'month' ? 7 : 10) : activity.group!.count}`,
         ready: !missing && activity.group!.count > 0,
         nav: range && (
           <>
-            <button className="text-button" aria-label="Previous week" disabled={!complete && !hasMore} onClick={() => move(-1)}>
+            <button className="text-button" aria-label={`Previous ${period}`} disabled={!complete && !hasMore} onClick={() => move(-1)}>
               ‹
             </button>
             <h1 className="run-title" aria-live="polite">
-              {weekLabel(range, now)}
+              {(period === 'month' ? monthLabel : weekLabel)(range, now)}
             </h1>
-            <button className="text-button" aria-label="Next week" disabled={offset >= 0} onClick={() => move(1)}>
+            <button className="text-button" aria-label={`Next ${period}`} disabled={offset >= 0} onClick={() => move(1)}>
               ›
             </button>
           </>
@@ -98,7 +105,7 @@ export function TogetherScreen({
           ) : missing ? (
             'Loading runs…'
           ) : activity.group!.count === 0 ? (
-            'No runs this week.'
+            `No runs this ${period ?? 'week'}.`
           ) : undefined,
         hint: hints.join(' ') || undefined,
       }}
