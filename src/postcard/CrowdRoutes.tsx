@@ -15,7 +15,8 @@ export function CrowdRoutes({
   dash,
   zoom,
   progress,
-}: { crowd: Crowd; look: CrowdLook; zoom: number; progress: number } & RouteStyle) {
+  light,
+}: { crowd: Crowd; look: CrowdLook; light: boolean; zoom: number; progress: number } & RouteStyle) {
   const w = width * WIDTH;
   const { lines, maxTime, heat } = crowd;
   const at = useMemo(() => lines.map((l) => runProgress(progress, l.time, maxTime, look.timing)), [lines, maxTime, progress, look.timing]);
@@ -29,13 +30,19 @@ export function CrowdRoutes({
         ))}
       </g>
     );
-  const color = (level: number) => heatColor(look.palette, level, heat.levels);
+  const color = (level: number) => heatColor(look.palette, level, heat.levels, light);
+  const heavy = (level: number) => w * (0.85 + (0.5 * level) / Math.max(1, heat.levels - 1)); // częściej biegane trochę grubsze
   const line = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (
     <>
-      <path {...line} d={frame.paths.join('')} stroke="#000000" strokeOpacity={0.35} strokeWidth={(w + CASING) / zoom} />
+      {/* Poświata bez filtra SVG: filtr na całej karcie spowalniałby każdą klatkę filmu. */}
+      {/* Krycie na grupie: końce kolejnych poziomów nachodzą na siebie i zsumowałyby się w jasne plamy. */}
+      <g opacity={0.22}>
+        {frame.paths.map((d, level) => d && <path key={level} {...line} d={d} stroke={color(level)} strokeWidth={(heavy(level) * 2.8) / zoom} />)}
+      </g>
+      <path {...line} d={frame.paths.join('')} stroke="#000000" strokeOpacity={0.35} strokeWidth={(w * 1.15 + CASING) / zoom} />
       <g filter={filter}>
-        {frame.paths.map((d, level) => d && <path key={level} {...line} d={d} stroke={color(level)} strokeWidth={w / zoom} />)}
+        {frame.paths.map((d, level) => d && <path key={level} {...line} d={d} stroke={color(level)} strokeWidth={heavy(level) / zoom} />)}
       </g>
       {frame.heads.map((h, i) => at[i] < 1 && <RunnerDot key={i} at={h.at} color={color(h.level)} r={w * 1.1} zoom={zoom} />)}
     </>

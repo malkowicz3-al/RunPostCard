@@ -31,9 +31,17 @@ describe('heat mapa', () => {
     expect(heatOf(straight(0), [[400, -600], [1600, 600]]).max).toBe(1);
     const shared = heatOf(straight(0), [[600, -800], [600, 0], [1100, 0], [1100, 800]]);
     expect(shared.max).toBe(2);
-    const hot = length(at(shared, 1)[1]) / 2;
+    // Kolor przechodzi płynnie: granicą wspólnego odcinka jest środek skali.
+    const hot = length(at(shared, 1).slice(shared.levels / 2).join('')) / 2;
     expect(hot).toBeGreaterThan(450);
     expect(hot).toBeLessThan(650);
+  });
+
+  it('krótki wspólny odcinek też dostaje najgorętszy kolor, a kolor zmienia się stopniowo', () => {
+    const heat = heatOf(straight(0), ...Array.from({ length: 5 }, (): [number, number][] => [[900, -800], [900, 0], [1080, 0], [1080, 800]]));
+    const used = at(heat, 1).map(Boolean);
+    expect(used.at(-1)).toBe(true);
+    expect(used.filter(Boolean).length).toBeGreaterThan(8);
   });
 
   it('poziomy razem dają całą trasę bez dziur, w każdej klatce', () => {
@@ -83,13 +91,16 @@ describe('heat mapa', () => {
     expect(build()).toEqual(build());
   });
 
-  it('bez biegów i start animacji; najwyżej 12 poziomów', () => {
+  it('bez biegów i start animacji; stała liczba poziomów', () => {
     expect(heatFrame(buildHeat([], 1), [])).toEqual({ paths: [''], heads: [] });
     const heat = heatOf(...Array.from({ length: 30 }, () => straight(0)));
-    expect([heat.max, heat.levels]).toEqual([30, 12]);
+    expect([heat.max, heat.levels]).toEqual([30, 16]);
     expect(at(heat, 0).join('')).not.toContain('NaN');
     expect(at(heat, 1).filter(Boolean)).toHaveLength(1);
     expect(heatColor('thermal', 11, 12)).toBe('#ff2d3f');
     expect(heatColor('thermal', 0, 1)).toBe('#2f7bff');
+    // Najczęstsze miejsce: jasne na ciemnej mapie, ciemne na jasnej.
+    expect([heatColor('heat', 15, 16), heatColor('heat', 15, 16, true)]).toEqual(['#ffe45c', '#6b0a14']);
+    expect(heatColor('thermal', 15, 16, true)).toBe('#ff2d3f');
   });
 });

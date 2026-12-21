@@ -6,16 +6,21 @@ type Pt = [number, number];
 const CELL_M = 20; // komórka siatki; z sąsiednimi komórkami biegi do 20-40 m od siebie to to samo miejsce
 const CELL_UNITS = 2; // na ogromnym obszarze komórka rośnie: co najmniej tyle jednostek płótna
 const SPOT_CELLS = 6; // cieplejszy odcinek krótszy niż tyle komórek (120 m) to skrzyżowanie, nie wspólna trasa
-export const MAX_LEVELS = 12;
+const BLEND_CELLS = 8; // kolor przechodzi w następny na tylu komórkach (co najmniej 160 m) w każdą stronę, bez ostrych granic
+export const MAX_LEVELS = 16;
 const WARMTH = 0.7; // < 1: ulubione trasy są ciepłe mimo wspólnego startu, przez który przechodzi każdy bieg (1 = równo)
 
-// Od rzadko do często bieganych; pełne nasycenie bez bieli i czerni, żeby było je widać na jasnych i ciemnych mapach.
+// Od rzadko do często bieganych; pełne nasycenie bez bieli i czerni, żeby było je widać na mapie.
 export const PALETTES = {
+  // Domyślna: jeden żar od ciemnego do jasnego, żeby kolory czytało się jako natężenie, a nie jako osobne biegi.
+  heat: { label: 'Heat', stops: ['#a81c10', '#e0400f', '#ff7f1a', '#ffb62b', '#ffe45c'] },
   thermal: { label: 'Thermal', stops: ['#2f7bff', '#12b5c9', '#4cc552', '#ffc21f', '#ff7a1f', '#ff2d3f'] },
   magma: { label: 'Magma', stops: ['#8a4dff', '#d43bb0', '#ff4b5c', '#ff8a2b', '#ffc233'] },
   sunset: { label: 'Sunset', stops: ['#4f7cf0', '#9b62e0', '#ec5494', '#ff8f45'] },
   aurora: { label: 'Aurora', stops: ['#5a6bff', '#1f9fe0', '#17b89a', '#8bcf3a', '#ffcf33'] },
 } satisfies Record<string, { label: string; stops: string[] }>;
+// Na jasnej mapie jasny kolor ginie, więc żar idzie odwrotnie: im częściej, tym ciemniej.
+const HEAT_ON_LIGHT = ['#ffa83a', '#ff7a1a', '#e8390f', '#b01212', '#6b0a14'];
 export type PaletteId = keyof typeof PALETTES;
 
 type Line = {
@@ -71,8 +76,8 @@ export function buildHeat(paths: Pt[][], mpu: number): Heat {
   });
   const heat: Heat = { lines, cells: ids.size, max: 1, levels: 1 };
   const counts = countsAt(heat, lines.map(() => 1));
-  for (const line of lines) for (const c of smooth(line, counts, line.n)) heat.max = Math.max(heat.max, c);
-  heat.levels = Math.min(MAX_LEVELS, heat.max);
+  for (const line of lines) for (const c of blend(line, counts, line.n - 1)) heat.max = Math.max(heat.max, c);
+  heat.levels = heat.max > 1 ? MAX_LEVELS : 1;
   return heat;
 }
 
@@ -105,6 +110,18 @@ function smooth({ n, cell }: Line, counts: Uint16Array, last: number): Uint16Arr
   return out;
 }
 
+// Średnia w oknie ±BLEND_CELLS: też nigdy nie maleje, bo okno nie zależy od czoła trasy.
+function blend(line: Line, counts: Uint16Array, last: number): Float32Array {
+  const h = BLEND_CELLS * 2; // próbki co pół komórki
+  const src = smooth(line, counts, Math.min(line.n, last + h));
+  const sum = [0];
+  for (const c of src) sum.push(sum[sum.length - 1] + c);
+  return Float32Array.from({ length: last + 1 }, (_, j) => {
+    const [a, b] = [Math.max(0, j - h), Math.min(src.length, j + h + 1)];
+    return (sum[b] - sum[a]) / (b - a);
+  });
+}
+
 const xy = ([x, y]: Pt) => `${x.toFixed(1)} ${y.toFixed(1)}`;
 
 // Klatka: po jednej ścieżce na poziom (od najchłodniejszego, więc ciepłe rysuje się na wierzchu) i czoło każdej trasy.
@@ -118,7 +135,7 @@ export function heatFrame(heat: Heat, progress: number[]): { paths: string[]; he
     const { n, at, mid } = line;
     const head = Math.min(1, Math.max(0, progress[r])) * n;
     const last = Math.min(n - 1, Math.floor(head));
-    const smoothed = smooth(line, counts, last);
+    const smoothed = blend(line, counts, last);
     let level = levelOf(smoothed[0]);
     out[level].push(`M${xy(at[0])}`);
     for (let j = 0; j <= last; j++) {
@@ -139,4 +156,5 @@ export function heatFrame(heat: Heat, progress: number[]): { paths: string[]; he
   return { paths: out.map((parts) => parts.join('')), heads };
 }
 
-export const heatColor = (palette: PaletteId, level: number, levels: number) => ramp(PALETTES[palette].stops, levels > 1 ? (level / (levels - 1)) ** WARMTH : 0);
+export const heatColor = (palette: PaletteId, level: number, levels: number, light = false) =>
+  ramp(light && palette === 'heat' ? HEAT_ON_LIGHT : PALETTES[palette].stops, levels > 1 ? (level / (levels - 1)) ** WARMTH : 0);

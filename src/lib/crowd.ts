@@ -13,7 +13,7 @@ export type CrowdLook = {
   timing: 'together' | 'real';
   numbers: 'fixed' | 'up'; // fixed: pełne sumy w każdej klatce
 };
-export const DEFAULT_CROWD_LOOK: CrowdLook = { colors: 'heat', palette: 'thermal', timing: 'together', numbers: 'fixed' };
+export const DEFAULT_CROWD_LOOK: CrowdLook = { colors: 'heat', palette: 'heat', timing: 'together', numbers: 'fixed' };
 
 type Pts = [number, number][];
 export type Crowd = {
